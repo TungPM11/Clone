@@ -231,6 +231,51 @@ function toFailure(error: unknown): Failure {
   return { message: "The reply could not be generated." };
 }
 
+function nextChunk(
+  iterator: AsyncIterator<string>,
+): Promise<IteratorResult<string>> {
+  const next = iterator.next();
+  // Handled where it is awaited; this only avoids an unhandled rejection
+  // when the consumer stops while the request is in flight.
+  next.catch(noop);
+  return next;
+}
+
+/** Parses one model chunk and emits a delta when one is due. */
+async function* applyChunk(
+  reply: ReplyState,
+  parser: ReturnType<typeof createFileBlockParser>,
+  chunk: string,
+): AsyncGenerator<HptStreamEvent> {
+  const structural = await reply.apply(parser.push(chunk));
+  if (structural || reply.dueIn() === 0) {
+    yield* emitDelta(reply);
+  }
+}
+
+/** How the model stream ended: by itself, by a save failing, or not at all. */
+type SourceEnd = "model" | "save" | undefined;
+
+/** Makes sure the model request is closed once `streamInto` is left. */
+async function closeSource(
+  iterator: AsyncIterator<string>,
+  ended: SourceEnd,
+  controller: { abort(): void },
+): Promise<void> {
+  if (ended === "model") {
+    return;
+  }
+  if (ended === undefined) {
+    // Stopped early (consumer returned): abort first, or a model stuck in
+    // next() would make return() wait forever.
+    controller.abort();
+  }
+  // "save": the model generator is suspended at a yield with its request
+  // open. return() closes it without aborting the handle, which would turn
+  // this error into "stopped".
+  await iterator.return?.().catch(noop);
+}
+
 /**
  * Feeds model chunks through the parser into `reply`, yielding throttled
  * deltas. Returns the failure, if the model (or saving) failed. A stalled
@@ -244,13 +289,10 @@ async function* streamInto(
 ): AsyncGenerator<HptStreamEvent, Failure | undefined> {
   const iterator = source[Symbol.asyncIterator]();
   let pending: Promise<IteratorResult<string>> | undefined;
-  let finished = false;
+  let ended: SourceEnd;
   try {
     for (;;) {
-      if (!pending) {
-        pending = iterator.next();
-        pending.catch(noop);
-      }
+      pending ??= nextChunk(iterator);
       const result = await nextOrTick(pending, reply.dueIn());
       if (result === TICK) {
         yield* emitDelta(reply);
@@ -258,24 +300,17 @@ async function* streamInto(
       }
       pending = undefined;
       if (result.done) {
-        finished = true;
+        ended = "model";
         return undefined;
       }
-      const structural = await reply.apply(parser.push(result.value));
-      if (structural || reply.dueIn() === 0) {
-        yield* emitDelta(reply);
-      }
+      yield* applyChunk(reply, parser, result.value);
     }
   } catch (error) {
-    finished = true;
+    // A pending next() means the model itself failed; otherwise a save did.
+    ended = pending ? "model" : "save";
     return controller.signal.aborted ? undefined : toFailure(error);
   } finally {
-    if (!finished) {
-      // Stopped early (consumer returned): abort first, or a model stuck in
-      // next() would make return() wait forever.
-      controller.abort();
-      await iterator.return?.().catch(noop);
-    }
+    await closeSource(iterator, ended, controller);
   }
 }
 
@@ -427,6 +462,11 @@ export async function* generateReply(
     finalized = true;
     notifyFilesChanged();
     handle.release();
+    // The outcome is decided, so aborting now cannot change the status. Do it
+    // before the last yields: encodeEventStream stops pulling after an error
+    // event without calling return(), so `finally` may never run.
+    handle.abort();
+    unlink();
 
     yield* emitDelta(reply);
     if (report) {

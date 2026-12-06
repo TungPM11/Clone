@@ -22,6 +22,22 @@ import { acquireGeneration, stopGeneration } from "../generation-registry";
 import { type ChatTurn, streamModel } from "../model";
 import type { HptStreamEvent } from "../stream-encoder";
 
+// Lets a test make upsertFiles reject (a save failing mid-reply).
+const store = vi.hoisted(() => ({
+  upsertError: undefined as Error | undefined,
+}));
+vi.mock("@/server/db/queries/hpt-store", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/db/queries/hpt-store")>();
+  return {
+    ...actual,
+    upsertFiles: (...args: Parameters<typeof actual.upsertFiles>) =>
+      store.upsertError
+        ? Promise.reject(store.upsertError)
+        : actual.upsertFiles(...args),
+  };
+});
+
 type Parts = Message["parts"];
 type Loose = { object: string } & Record<string, unknown>;
 type FileEdit = Extract<Parts[number], { type: "file-edit" }>;
@@ -41,6 +57,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  store.upsertError = undefined;
   await Promise.all(servers.splice(0).map((s) => s.close()));
 });
 
@@ -592,5 +609,56 @@ describe("generateReply", () => {
       await new Promise((r) => setTimeout(r, 10));
     }
     expect(server.openConnections()).toBe(0);
+  });
+
+  it("a save that fails mid-reply aborts the model stream even if the consumer stops at the error event", async () => {
+    const server = await startFakeModelServer(
+      [block("src/A.tsx", "a"), "More text", " that keeps coming"],
+      { hang: true },
+    );
+    servers.push(server);
+    store.upsertError = new Error("disk full");
+    const errors = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const signals: (AbortSignal | undefined)[] = [];
+
+    const gen = generateReply(
+      { chatId, message: "Build" },
+      {
+        streamModel: (turns, opts) => {
+          signals.push(opts?.signal);
+          return streamModel(turns, {
+            ...opts,
+            config: { baseUrl: server.baseUrl, model: "qwen2.5-coder:7b" },
+          });
+        },
+      },
+    );
+    // Read like encodeEventStream: stop at the error event, never return().
+    let last: Loose | undefined;
+    for (;;) {
+      const next = await gen.next();
+      if (next.done) {
+        break;
+      }
+      last = next.value as unknown as Loose;
+      if (last.object === "error") {
+        break;
+      }
+    }
+
+    expect(last).toMatchObject({ object: "error" });
+    expect(errors).toHaveBeenCalled();
+    errors.mockRestore();
+    const row = await assistantRow();
+    expect(row.status).toBe("error");
+    expect(signals[0]?.aborted).toBe(true);
+    const until = Date.now() + 2000;
+    while (server.openConnections() > 0 && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(server.openConnections()).toBe(0);
+    acquireGeneration(chatId).release();
   });
 });
