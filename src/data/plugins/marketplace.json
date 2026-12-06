@@ -1,0 +1,254 @@
+[
+  {
+    "id": "shopify",
+    "kind": "marketplace",
+    "name": "Shopify",
+    "description": "Shopify",
+    "serviceKey": "shopify",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/shopify.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "algolia",
+    "kind": "marketplace",
+    "name": "Algolia",
+    "description": "Algolia Application",
+    "serviceKey": "algolia",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/algolia.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "stripe",
+    "kind": "marketplace",
+    "name": "Stripe",
+    "description": "Accept payments with Stripe",
+    "serviceKey": "stripe",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/stripe.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-aurora-dsql",
+    "kind": "marketplace",
+    "name": "Amazon Aurora DSQL",
+    "description": "Serverless PostgreSQL",
+    "serviceKey": "amazonauroradsql",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-aurora-postgresql",
+    "kind": "marketplace",
+    "name": "Amazon Aurora PostgreSQL",
+    "description": "Full PostgreSQL compatibility",
+    "serviceKey": "amazonaurorapostgresql",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-dynamodb",
+    "kind": "marketplace",
+    "name": "Amazon DynamoDB",
+    "description": "Serverless distributed NoSQL",
+    "serviceKey": "amazondynamodb",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-opensearch-serverless",
+    "kind": "marketplace",
+    "name": "Amazon OpenSearch Serverless",
+    "description": "Amazon Opensearch Serverless",
+    "serviceKey": "amazonopensearchserverless",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-s3-object-storage",
+    "kind": "marketplace",
+    "name": "Amazon S3 - Object storage",
+    "description": "Scalable cloud storage",
+    "serviceKey": "amazons3objectstorage",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-s3-tables",
+    "kind": "marketplace",
+    "name": "Amazon S3 Tables",
+    "description": "Managed Apache Iceberg table",
+    "serviceKey": "amazons3tables",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "amazon-s3-vectors",
+    "kind": "marketplace",
+    "name": "Amazon S3 Vectors",
+    "description": "Cost-optimized vector store",
+    "serviceKey": "amazons3vectors",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "convex",
+    "kind": "marketplace",
+    "name": "Convex",
+    "description": "Reactive database",
+    "serviceKey": "convex",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/convex.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "deep-infra",
+    "kind": "marketplace",
+    "name": "Deep Infra",
+    "description": "Deep Infra",
+    "serviceKey": "deepinfra",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "resend-email",
+    "kind": "marketplace",
+    "name": "Resend email",
+    "description": "Send and receive mails",
+    "serviceKey": "resendemail",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/resend-email.light.svg",
+      "dark": "/plugin-logos/marketplace/resend-email.dark.svg"
+    }
+  },
+  {
+    "id": "auth0",
+    "kind": "marketplace",
+    "name": "Auth0",
+    "description": "Auth for Users, APIs & Agents",
+    "serviceKey": "auth0",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/auth0.light.svg",
+      "dark": "/plugin-logos/marketplace/auth0.dark.svg"
+    }
+  },
+  {
+    "id": "fal",
+    "kind": "marketplace",
+    "name": "fal",
+    "description": "Run AI models at scale",
+    "serviceKey": "fal",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/fal.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "supabase",
+    "kind": "marketplace",
+    "name": "Supabase",
+    "description": "Postgres backend",
+    "serviceKey": "supabase",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/supabase.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "neon",
+    "kind": "marketplace",
+    "name": "Neon",
+    "description": "Backend for apps and agents",
+    "serviceKey": "neon",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/neon.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "mongodb-atlas",
+    "kind": "marketplace",
+    "name": "MongoDB Atlas",
+    "description": "Database for Developers",
+    "serviceKey": "mongodbatlas",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "clerk",
+    "kind": "marketplace",
+    "name": "Clerk",
+    "description": "Authentication",
+    "serviceKey": "clerk",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/clerk.light.svg",
+      "dark": "/plugin-logos/marketplace/clerk.dark.svg"
+    }
+  },
+  {
+    "id": "upstash-search",
+    "kind": "marketplace",
+    "name": "Upstash Search",
+    "description": "Serverless AI search at scale",
+    "serviceKey": "upstashsearch",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "upstash-for-redis",
+    "kind": "marketplace",
+    "name": "Upstash for Redis",
+    "description": "Redis Compatible Database",
+    "serviceKey": "upstashforredis",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/marketplace/upstash-for-redis.light.svg",
+      "dark": null
+    }
+  }
+]

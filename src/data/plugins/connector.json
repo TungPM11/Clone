@@ -1,0 +1,26 @@
+[
+  {
+    "id": "github",
+    "kind": "connector",
+    "name": "GitHub",
+    "description": "Link your GitHub account to HPT.",
+    "serviceKey": "github",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/connector/github.light.svg",
+      "dark": "/plugin-logos/connector/github.dark.svg"
+    }
+  },
+  {
+    "id": "figma",
+    "kind": "connector",
+    "name": "Figma",
+    "description": "Paste links from Figma into HPT.",
+    "serviceKey": "figma",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/connector/figma.light.svg",
+      "dark": "/plugin-logos/connector/figma.dark.svg"
+    }
+  }
+]

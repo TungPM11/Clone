@@ -1,0 +1,194 @@
+[
+  {
+    "id": "vercel",
+    "kind": "mcp",
+    "name": "Vercel",
+    "description": "Manage projects, deployments, logs, and docs.",
+    "serviceKey": "vercel",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/vercel.light.svg",
+      "dark": "/plugin-logos/mcp/vercel.dark.svg"
+    }
+  },
+  {
+    "id": "linear",
+    "kind": "mcp",
+    "name": "Linear",
+    "description": "Project management and issue tracking.",
+    "serviceKey": "linear",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/linear.light.svg",
+      "dark": "/plugin-logos/mcp/linear.dark.svg"
+    }
+  },
+  {
+    "id": "notion",
+    "kind": "mcp",
+    "name": "Notion",
+    "description": "Search and modify your Notion workspace.",
+    "serviceKey": "notion",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/notion.light.svg",
+      "dark": "/plugin-logos/mcp/notion.dark.svg"
+    }
+  },
+  {
+    "id": "context7",
+    "kind": "mcp",
+    "name": "Context7",
+    "description": "Documentation and context tools.",
+    "serviceKey": "context7",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/context7.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "sentry",
+    "kind": "mcp",
+    "name": "Sentry",
+    "description": "Error tracking and performance monitoring.",
+    "serviceKey": "sentry",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/sentry.light.svg",
+      "dark": "/plugin-logos/mcp/sentry.dark.svg"
+    }
+  },
+  {
+    "id": "zapier",
+    "kind": "mcp",
+    "name": "Zapier",
+    "description": "Workflow automation and app integration.",
+    "serviceKey": "zapier",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/zapier.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "glean",
+    "kind": "mcp",
+    "name": "Glean",
+    "description": "Knowledge management and search platform.",
+    "serviceKey": "glean",
+    "featured": false,
+    "logo": {
+      "light": null,
+      "dark": null
+    }
+  },
+  {
+    "id": "hex",
+    "kind": "mcp",
+    "name": "Hex",
+    "description": "Data science and analytics platform.",
+    "serviceKey": "hex",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/hex.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "sanity",
+    "kind": "mcp",
+    "name": "Sanity",
+    "description": "Content management system.",
+    "serviceKey": "sanity",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/sanity.light.svg",
+      "dark": "/plugin-logos/mcp/sanity.dark.svg"
+    }
+  },
+  {
+    "id": "granola",
+    "kind": "mcp",
+    "name": "Granola",
+    "description": "AI meeting notes and transcription.",
+    "serviceKey": "granola",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/granola.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "posthog",
+    "kind": "mcp",
+    "name": "PostHog",
+    "description": "Product analytics and feature flags.",
+    "serviceKey": "posthog",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/posthog.light.svg",
+      "dark": "/plugin-logos/mcp/posthog.dark.svg"
+    }
+  },
+  {
+    "id": "contentful",
+    "kind": "mcp",
+    "name": "Contentful",
+    "description": "Content management platform.",
+    "serviceKey": "contentful",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/contentful.light.svg",
+      "dark": "/plugin-logos/mcp/contentful.dark.svg"
+    }
+  },
+  {
+    "id": "mobbin",
+    "kind": "mcp",
+    "name": "Mobbin",
+    "description": "Design inspiration and UI/UX references.",
+    "serviceKey": "mobbin",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/mobbin.light.svg",
+      "dark": "/plugin-logos/mcp/mobbin.dark.svg"
+    }
+  },
+  {
+    "id": "slack",
+    "kind": "mcp",
+    "name": "Slack",
+    "description": "Team messaging and collaboration.",
+    "serviceKey": "slack",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/slack.light.svg",
+      "dark": "/plugin-logos/mcp/slack.dark.svg"
+    }
+  },
+  {
+    "id": "nitrosend",
+    "kind": "mcp",
+    "name": "Nitrosend",
+    "description": "Email and SMS marketing automation.",
+    "serviceKey": "nitrosend",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/nitrosend.light.svg",
+      "dark": null
+    }
+  },
+  {
+    "id": "datadog",
+    "kind": "mcp",
+    "name": "Datadog",
+    "description": "Observability, logs, metrics, traces, and monitors.",
+    "serviceKey": "datadog",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/mcp/datadog.light.svg",
+      "dark": "/plugin-logos/mcp/datadog.dark.svg"
+    }
+  }
+]

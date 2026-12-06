@@ -1,0 +1,26 @@
+<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" height="16" width="16"><defs><linearGradient y2="1" x2="0.85" y1="0" x1="0" id="bunFill"><stop stop-color="#FFF9EE" offset="0%"></stop><stop stop-color="#FFF2D9" offset="70%"></stop><stop stop-color="#F8DEB3" offset="100%"></stop></linearGradient><linearGradient y2="0.9" x2="0.9" y1="0.1" x1="0.1" id="leafFill"><stop stop-color="#7FAA42" offset="0%"></stop><stop stop-color="#4B7A2A" offset="100%"></stop></linearGradient><linearGradient y2="1" x2="1" y1="0" x1="0" id="armFill"><stop stop-color="#B45D28" offset="0%"></stop><stop stop-color="#8B401C" offset="100%"></stop></linearGradient><linearGradient y2="1" x2="1" y1="0" x1="0" id="cheekFill"><stop stop-color="#FFB7A6" offset="0%"></stop><stop stop-color="#FF8F83" offset="100%"></stop></linearGradient><linearGradient y2="1" x2="1" y1="0" x1="0" id="cardFill"><stop stop-color="#FFFDF6" offset="0%"></stop><stop stop-color="#FFF3D6" offset="100%"></stop></linearGradient></defs><g><path stroke-linejoin="round" stroke-width="14" stroke="#3F6624" fill="url(#leafFill)" d="M597 270
+         C625 190 710 119 819 104
+         C823 188 785 265 705 333
+         C663 336 625 315 597 270 Z"></path><path stroke-linejoin="round" stroke-width="14" stroke="#3F6624" fill="url(#leafFill)" d="M650 316
+         C740 249 842 245 939 293
+         C886 375 801 420 700 412
+         C673 385 657 353 650 316 Z"></path><path stroke-linecap="round" stroke-width="10" stroke="#3B6422" fill="none" d="M634 294 C680 245 732 199 787 165"></path><path stroke-linecap="round" stroke-width="10" stroke="#3B6422" fill="none" d="M684 357 C755 321 820 302 872 301"></path></g><path stroke-linejoin="round" stroke-width="14" stroke="#7E3517" fill="url(#armFill)" d="M142 557
+       C85 523 49 560 56 620
+       C62 677 102 716 156 694
+       C178 662 179 594 142 557 Z"></path><path stroke-linejoin="round" stroke-width="16" stroke="#DB9443" fill="url(#bunFill)" d="M491 253
+       C454 216 414 214 379 241
+       C350 264 330 292 301 313
+       C214 375 163 450 137 545
+       C107 654 125 766 191 841
+       C256 915 363 938 508 940
+       C660 942 771 913 842 840
+       C915 764 931 649 899 542
+       C871 446 815 368 727 308
+       C700 290 681 262 649 240
+       C613 216 574 219 538 252
+       L514 274
+       Z"></path><path stroke-linecap="round" stroke-width="17" stroke="#F6C77E" fill="none" d="M387 283 C406 317 395 349 365 382"></path><path stroke-linecap="round" stroke-width="17" stroke="#F6C77E" fill="none" d="M632 282 C616 317 628 348 659 378"></path><path opacity="0.68" fill="#FFFFFF" d="M239 415 C207 450 193 497 191 527 C192 546 207 551 226 535 C256 507 283 478 303 446 C318 421 299 398 274 404 C260 407 248 410 239 415 Z"></path><path opacity="0.55" fill="#FFFFFF" d="M731 359 C705 331 694 297 701 272 C729 293 755 322 778 350 C792 368 781 384 763 379 C752 376 740 369 731 359 Z"></path><ellipse fill="#4A210F" ry="57" rx="50" cy="582" cx="372"></ellipse><circle fill="#FFFFFF" r="14" cy="560" cx="390"></circle><path stroke-linecap="round" stroke-width="20" stroke="#4A210F" fill="none" d="M623 583 C652 548 698 550 724 580"></path><ellipse fill="url(#cheekFill)" ry="43" rx="56" cy="663" cx="288"></ellipse><ellipse fill="url(#cheekFill)" ry="44" rx="58" cy="655" cx="767"></ellipse><ellipse opacity="0.9" fill="#FFD9D0" ry="9" rx="13" cy="646" cx="271"></ellipse><ellipse opacity="0.9" fill="#FFD9D0" ry="9" rx="13" cy="637" cx="792"></ellipse><path stroke-linecap="round" stroke-width="18" stroke="#4A210F" fill="none" d="M458 634 C481 659 518 664 547 647 C559 641 568 631 575 620"></path><g transform="rotate(7 700 790)"><rect stroke-width="14" stroke="#E7A75A" fill="url(#cardFill)" rx="40" height="274" width="285" y="681" x="557"></rect><path stroke-linecap="round" opacity="0.6" stroke-width="16" stroke="#FFFFFF" fill="none" d="M589 713 C650 696 736 699 802 722"></path><g stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="22" stroke="#4A210F"><path d="M651 759 C648 808 638 850 614 886"></path><path d="M602 817 C632 824 664 840 691 858"></path><path d="M678 761 C665 812 644 853 603 892"></path><path d="M615 891 C646 877 671 858 690 831"></path><path d="M723 766 C755 765 781 763 805 762"></path><path d="M805 762 C790 778 775 793 756 806"></path><path d="M756 806 C756 848 754 882 746 900"></path><path d="M710 842 C748 844 782 843 817 840"></path><path d="M720 901 C742 909 760 909 779 902"></path></g></g><path stroke-linejoin="round" stroke-width="14" stroke="#7E3517" fill="url(#armFill)" d="M832 703
+       C866 669 912 674 930 710
+       C950 750 933 801 895 832
+       C858 862 818 850 808 817
+       C798 785 806 735 832 703 Z"></path><path opacity="0.8" stroke-linecap="round" stroke-width="9" stroke="#7E3517" fill="none" d="M827 780 C848 773 868 764 889 754"></path></svg>
