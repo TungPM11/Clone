@@ -9,6 +9,7 @@ import {
 } from "@/server/db/queries/plugins-store";
 import { badRequestError } from "@/server/http/errors";
 import { type CatalogKind, isCatalogKind } from "./catalog";
+import { safeWrite } from "./safe-write";
 import { decryptSecret, SecretUnreadableError } from "./secrets";
 
 /** What the API returns for a connection: never a secret, a mask or a user id. */
@@ -79,11 +80,10 @@ export async function saveConnection(
   userId: string,
   input: ConnectionInput,
 ): Promise<ConnectionRow> {
-  try {
-    return await upsertConnection(userId, input);
-  } catch {
-    throw new Error("Failed to save the plugin connection");
-  }
+  return safeWrite(
+    () => upsertConnection(userId, input),
+    "Failed to save the plugin connection",
+  );
 }
 
 export function parseGenericKind(value: unknown): GenericConnectionKind {
