@@ -26,7 +26,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "lint:react": "react-doctor . --verbose --no-telemetry --no-supply-chain --yes",
     "validate": "pnpm check && pnpm typecheck && pnpm lint:react",
-    "prepare": "husky"
+    "prepare": "husky",
+    "sandbox:image": "docker build -t hpt-sandbox:1 docker/sandbox"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
