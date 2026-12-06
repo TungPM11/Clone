@@ -86,19 +86,40 @@ click='z()'/><g onmouseover="a"><circle r="1"/></g>`,
     expect(sanitizeSvg(wrap(`<path d="${"M0 0".repeat(7000)}"/>`))).toBeNull();
   });
 
-  it("rejects DOCTYPE, entities and processing instructions", () => {
+  it("accepts an xml declaration and a simple DOCTYPE, dropping them", () => {
+    const svg = wrap('<path d="M0 0"/>');
+    expect(
+      sanitizeSvg(`<?xml version="1.0" encoding="UTF-8"?>
+${svg}`),
+    ).toBe(svg);
     expect(
       sanitizeSvg(
-        `<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>`,
+        `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">${svg}`,
       ),
-    ).toBeNull();
-    expect(
-      sanitizeSvg(
-        `<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"></svg>`,
+    ).toBe(svg);
+  });
+
+  it("rejects DOCTYPE with internal subset, entities and other processing instructions", () => {
+    const open = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    expect(sanitizeSvg(`<!DOCTYPE svg [<!ENTITY x "y">]>${open}`)).toBeNull();
+    expect(sanitizeSvg(`<!DOCTYPE svg [ ]>${open}`)).toBeNull();
+    expect(sanitizeSvg(`<!DOCTYPE svg><!ENTITY a "b">${open}`)).toBeNull();
+    expect(sanitizeSvg(wrap('<!ENTITY a "b">'))).toBeNull();
+    expect(sanitizeSvg(`<?php echo 1 ?>${open}`)).toBeNull();
+    expect(sanitizeSvg(`<?xml-stylesheet href="a.css"?>${open}`)).toBeNull();
+    expect(sanitizeSvg(wrap("<?xml version='1.0'?>"))).toBeNull();
+    expect(sanitizeSvg(wrap("<!DOCTYPE svg>"))).toBeNull();
+    expect(sanitizeSvg(`${open}<?xml version="1.0"?>`)).toBeNull();
+  });
+
+  it("unwraps CDATA inside style and rebuilds the CSS", () => {
+    const out = clean(
+      wrap(
+        "<style><![CDATA[ .a { fill : red } @import url(http://evil.test/x.css); .b{fill:url(http://evil.test)} ]]></style>",
       ),
-    ).toBeNull();
-    expect(sanitizeSvg(wrap(`<!ENTITY a "b">`))).toBeNull();
-    expect(sanitizeSvg(wrap("<?php echo 1 ?>"))).toBeNull();
+    );
+    expect(out).toBe(wrap("<style>.a{fill:red}</style>"));
+    expect(sanitizeSvg(out)).toBe(out);
   });
 
   it("drops comments and CDATA, handles odd tags and values", () => {
@@ -124,6 +145,7 @@ click='z()'/><g onmouseover="a"><circle r="1"/></g>`,
 
   it("is idempotent", () => {
     const samples = [
+      `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x.dtd"><svg xmlns="http://www.w3.org/2000/svg"><style><![CDATA[a{fill:red}]]></style></svg>`,
       wrap(
         `<path d="M0 0" onclick="x"/><a href="#a"><g><text>a &amp; b &lt; c</text></g></a>`,
       ),

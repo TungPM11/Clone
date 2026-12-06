@@ -1,5 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import {
+  dirname,
+  isAbsolute,
+  join,
+  relative as relativePath,
+  resolve,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
@@ -18,6 +24,29 @@ export const CATALOG_KINDS: readonly CatalogKind[] = [
   "connector",
 ];
 
+const LOGO_PATH =
+  /^\/plugin-logos\/(?:integration|marketplace|mcp|skill|connector)\/[a-z0-9][a-z0-9._-]*\.(?:light|dark)\.svg$/;
+
+export function isCatalogKind(value: unknown): value is CatalogKind {
+  return (
+    typeof value === "string" &&
+    (CATALOG_KINDS as readonly string[]).includes(value)
+  );
+}
+
+function assertKind(kind: unknown): asserts kind is CatalogKind {
+  if (!isCatalogKind(kind)) {
+    throw new Error("Unknown catalog kind");
+  }
+}
+
+const logoPathSchema = z
+  .string()
+  .refine((v) => LOGO_PATH.test(v) && !v.includes(".."), {
+    message: "must be /plugin-logos/<kind>/<name>.(light|dark).svg",
+  })
+  .nullable();
+
 const entrySchema = z.object({
   id: z.string().min(1),
   kind: z.enum(["integration", "marketplace", "mcp", "skill", "connector"]),
@@ -26,8 +55,8 @@ const entrySchema = z.object({
   serviceKey: z.string().min(1),
   featured: z.boolean(),
   logo: z.object({
-    light: z.string().nullable(),
-    dark: z.string().nullable(),
+    light: logoPathSchema,
+    dark: logoPathSchema,
   }),
   skill: z
     .object({
@@ -84,21 +113,24 @@ export function serviceKeyOf(name: string): string {
  * `public/plugin-logos/` for the default catalog, `<dir>/logos/` otherwise.
  */
 export function logoFilePath(dir: string, publicPath: string): string {
-  if (!publicPath.startsWith(LOGO_PREFIX)) {
-    throw new Error(`Not a plugin logo path: ${publicPath}`);
-  }
-  const rest = publicPath.slice(LOGO_PREFIX.length);
-  if (rest.split("/").some((part) => part === ".." || part === "")) {
+  if (!LOGO_PATH.test(publicPath) || publicPath.includes("..")) {
     throw new Error(`Invalid plugin logo path: ${publicPath}`);
   }
+  const rest = publicPath.slice(LOGO_PREFIX.length);
   const base =
     resolve(dir) === DEFAULT_DIR
       ? PUBLIC_LOGO_DIR
       : join(resolve(dir), "logos");
-  return join(base, rest);
+  const target = resolve(base, rest);
+  const relative = relativePath(base, target);
+  if (relative.startsWith("..") || isAbsolute(relative)) {
+    throw new Error(`Invalid plugin logo path: ${publicPath}`);
+  }
+  return target;
 }
 
 function loadKind(kind: CatalogKind): CatalogEntry[] {
+  assertKind(kind);
   let perDir = cache.get(currentDir);
   if (!perDir) {
     perDir = new Map();
@@ -154,6 +186,7 @@ export function listCatalog(
   kind: CatalogKind,
   opts: { offset: number; limit: number },
 ): { entries: CatalogEntry[]; total: number } {
+  assertKind(kind);
   const all = loadKind(kind);
   const offset = Math.max(0, opts.offset);
   return {
@@ -166,6 +199,10 @@ export function getCatalogEntry(
   kind: CatalogKind,
   id: string,
 ): CatalogEntry | null {
+  assertKind(kind);
+  if (typeof id !== "string") {
+    throw new Error("Catalog entry id must be a string");
+  }
   return loadKind(kind).find((e) => e.id === id) ?? null;
 }
 

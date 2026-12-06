@@ -1,10 +1,14 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  CATALOG_KINDS,
   type CatalogKind,
   catalogTotals,
   FIXTURE_DIR,
   getCatalogEntry,
+  isCatalogKind,
   listCatalog,
   logoFilePath,
   serviceKeyOf,
@@ -100,15 +104,103 @@ describe("catalog (default directory)", () => {
   it("throws a clear error when a catalog file is missing", () => {
     setCatalogDirForTests("C:/definitely/not/here");
     expect(() => listCatalog("mcp", { offset: 0, limit: 1 })).toThrow(
-      /Catalog file not found: .*mcp\.json\. Run the catalog capture/,
+      /Catalog file not found: .*mcp.json. Run the catalog capture/,
+    );
+  });
+});
+
+describe("logoFilePath", () => {
+  const valid = "/plugin-logos/mcp/a-b.light.svg";
+
+  it("maps fixture dirs to <dir>/logos and the default dir to public/plugin-logos", () => {
+    expect(logoFilePath(FIXTURE_DIR, valid)).toBe(
+      resolve(FIXTURE_DIR, "logos/mcp/a-b.light.svg"),
+    );
+    const defaultDir = resolve(FIXTURE_DIR, "..");
+    expect(logoFilePath(defaultDir, valid)).toBe(
+      resolve(defaultDir, "../../../public/plugin-logos/mcp/a-b.light.svg"),
     );
   });
 
-  it("logoFilePath maps public paths to the default public dir", () => {
-    setCatalogDirForTests(null);
-    expect(logoFilePath("C:/x", "/plugin-logos/mcp/a.light.svg")).toMatch(
-      /x[\\/]logos[\\/]mcp[\\/]a\.light\.svg$/,
+  it.each([
+    "/plugin-logos/integration/../../secret.light.svg",
+    "/plugin-logos/integration/..\\..\\..\\secret.txt",
+    "/plugin-logos/integration/..\\x.light.svg",
+    "/plugin-logos/integration/a\\b.light.svg",
+    "/etc/passwd",
+    "C:/Windows/win.ini",
+    "C:\\secret.txt",
+    "/plugin-logos/C:/x.light.svg",
+    "/plugin-logos/mcp/%2e%2e/x.light.svg",
+    "/plugin-logos/mcp/%2e%2e%2fx.light.svg",
+    "/plugin-logos/mcp/A.light.svg",
+    "/plugin-logos/other/a.light.svg",
+    "/plugin-logos/mcp/a.svg",
+    "/plugin-logos/mcp/a.light.svg\u0000.png",
+    "/plugin-logos/mcp/sub/a.light.svg",
+    "plugin-logos/mcp/a.light.svg",
+    "",
+  ])("rejects %j", (bad) => {
+    expect(() => logoFilePath(FIXTURE_DIR, bad)).toThrow(
+      /Invalid plugin logo path/,
     );
-    expect(() => logoFilePath("C:/x", "/plugin-logos/../secret")).toThrow();
+  });
+});
+
+describe("kind and id validation", () => {
+  beforeEach(() => setCatalogDirForTests(FIXTURE_DIR));
+  afterEach(() => setCatalogDirForTests(null));
+
+  it("isCatalogKind accepts only the five kinds", () => {
+    for (const kind of KINDS) {
+      expect(isCatalogKind(kind)).toBe(true);
+    }
+    for (const bad of ["", "../mcp", "Mcp", "mcp.json", null, undefined, 3]) {
+      expect(isCatalogKind(bad)).toBe(false);
+    }
+    expect(CATALOG_KINDS).toEqual(KINDS);
+  });
+
+  it("listCatalog and getCatalogEntry throw on an unknown kind", () => {
+    const bad = "../fixtures/mcp" as CatalogKind;
+    expect(() => listCatalog(bad, { offset: 0, limit: 1 })).toThrow(
+      /Unknown catalog kind/,
+    );
+    expect(() => getCatalogEntry(bad, "x")).toThrow(/Unknown catalog kind/);
+    expect(() =>
+      getCatalogEntry("integration", 5 as unknown as string),
+    ).toThrow(/id must be a string/);
+  });
+
+  it("rejects entries whose logo path is unsafe", () => {
+    const dir = mkdtempSync(join(tmpdir(), "catalog-"));
+    try {
+      for (const kind of KINDS) {
+        writeFileSync(join(dir, `${kind}.json`), "[]");
+      }
+      writeFileSync(
+        join(dir, "mcp.json"),
+        JSON.stringify([
+          {
+            id: "x",
+            kind: "mcp",
+            name: "X",
+            description: "",
+            serviceKey: "x",
+            featured: false,
+            logo: {
+              light: "/plugin-logos/mcp/..\\..\\y.light.svg",
+              dark: null,
+            },
+          },
+        ]),
+      );
+      setCatalogDirForTests(dir);
+      expect(() => listCatalog("mcp", { offset: 0, limit: 1 })).toThrow(
+        /mcp.json entry 0: logo.light/,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

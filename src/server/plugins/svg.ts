@@ -391,7 +391,8 @@ function sanitizeCssBlock(css: string, depth: number): string {
 }
 
 function sanitizeStylesheet(css: string): string {
-  const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, " ");
+  const unwrapped = css.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1");
+  const withoutComments = unwrapped.replace(/\/\*[\s\S]*?\*\//g, " ");
   if (/[<&\\]/.test(withoutComments)) {
     return "";
   }
@@ -573,7 +574,24 @@ function readText(state: State): boolean {
   return true;
 }
 
-/** Skips comments and CDATA. Returns false on DOCTYPE/PI/unterminated. */
+const XML_DECLARATION = /^<\?xml(?:\s[^<>]*)?\?>/;
+const SIMPLE_DOCTYPE = /^<!DOCTYPE\s[^<>[\]]*>/i;
+
+/** Inert prolog before the root: an XML declaration or a DOCTYPE without internal subset. */
+function skipProlog(state: State): boolean {
+  if (state.rootSeen || state.out !== "") {
+    return false;
+  }
+  const rest = state.src.slice(state.i);
+  const match = XML_DECLARATION.exec(rest) ?? SIMPLE_DOCTYPE.exec(rest);
+  if (!match || /<!ENTITY/i.test(match[0])) {
+    return false;
+  }
+  state.i += match[0].length;
+  return true;
+}
+
+/** Skips comments, CDATA and the prolog. False on other PIs, DOCTYPE subsets, ENTITY. */
 function skipMarkup(state: State): boolean {
   const { src, i } = state;
   const terminators: [string, string][] = [
@@ -587,7 +605,7 @@ function skipMarkup(state: State): boolean {
       return end !== -1;
     }
   }
-  return false; // <!DOCTYPE, <!ENTITY, <?xml ...
+  return skipProlog(state);
 }
 
 function readClose(state: State): boolean {
