@@ -1,0 +1,189 @@
+"use client";
+
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { useId, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+
+/**
+ * Shared fields for the connection dialogs. A field shows its error once it
+ * was left (blur) or once it holds a value; the error is announced
+ * (`role="alert"` on FieldError) and tied to the input with
+ * `aria-describedby`.
+ */
+
+export const SECRET_HINT = "Encrypted at rest, never shown again";
+
+/** Server errors arrive as readable messages through `requestJson`. */
+export function readableError(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+export function useTouched() {
+  const [touched, setTouched] = useState(false);
+  return {
+    touched,
+    touch: () => setTouched(true),
+    reset: () => setTouched(false),
+  };
+}
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  error,
+  description,
+  placeholder,
+  disabled,
+  type = "text",
+  inputMode,
+  autoFocus,
+  showErrorWhenFilled = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  /** The validator's message (or null); shown once touched. */
+  error: string | null;
+  description?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  type?: "text" | "url";
+  inputMode?: "text" | "url";
+  autoFocus?: boolean;
+  /** Show the error as soon as the field holds a value (not only on blur). */
+  showErrorWhenFilled?: boolean;
+}) {
+  const id = useId();
+  const { touched, touch } = useTouched();
+  const visibleError =
+    error && (touched || (showErrorWhenFilled && value !== "")) ? error : null;
+  const describedBy =
+    [
+      description ? `${id}-description` : null,
+      visibleError ? `${id}-error` : null,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined;
+
+  return (
+    <Field data-invalid={visibleError ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        type={type}
+        inputMode={inputMode}
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={visibleError ? true : undefined}
+        aria-describedby={describedBy}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={touch}
+      />
+      {description && (
+        <FieldDescription id={`${id}-description`}>
+          {description}
+        </FieldDescription>
+      )}
+      {visibleError && (
+        <FieldError id={`${id}-error`}>{visibleError}</FieldError>
+      )}
+    </Field>
+  );
+}
+
+/**
+ * The write-only credential input: `type="password"`, no visibility toggle,
+ * autocomplete off and password-manager opt-outs. The value lives only in the
+ * owning dialog's local state.
+ */
+export function SecretField({
+  label = "Credential",
+  value,
+  onChange,
+  error,
+  disabled,
+  autoFocus,
+  description = SECRET_HINT,
+  placeholder = "API key or token",
+  flagEmpty = false,
+}: {
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: string | null;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  description?: string;
+  placeholder?: string;
+  /** Also flag an empty value once the field was left. */
+  flagEmpty?: boolean;
+}) {
+  const id = useId();
+  const { touched, touch } = useTouched();
+  // An empty credential only disables Save (no error just for tabbing past),
+  // unless the form needs one (custom MCP with a header name).
+  const visibleError =
+    error && (value !== "" || (flagEmpty && touched)) ? error : null;
+  const describedBy = [`${id}-description`, visibleError ? `${id}-error` : null]
+    .filter(Boolean)
+    .join(" ");
+
+  return (
+    <Field data-invalid={visibleError ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        name="plugin-credential"
+        type="password"
+        value={value}
+        placeholder={placeholder}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        autoComplete="off"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        data-lpignore="true"
+        data-1p-ignore="true"
+        data-bwignore="true"
+        data-form-type="other"
+        aria-invalid={visibleError ? true : undefined}
+        aria-describedby={describedBy}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={touch}
+      />
+      <FieldDescription id={`${id}-description`}>
+        {description}
+      </FieldDescription>
+      {visibleError && (
+        <FieldError id={`${id}-error`}>{visibleError}</FieldError>
+      )}
+    </Field>
+  );
+}
+
+/** A failed request's readable message (never contains what was typed). */
+export function FormErrorAlert({ message }: { message: string | null }) {
+  if (!message) {
+    return null;
+  }
+  return (
+    <Alert variant="destructive">
+      <HugeiconsIcon icon={AlertCircleIcon} strokeWidth={2} />
+      <AlertDescription>{message}</AlertDescription>
+    </Alert>
+  );
+}

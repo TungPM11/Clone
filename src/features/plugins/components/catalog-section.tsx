@@ -1,6 +1,9 @@
 "use client";
 
+import { AlertCircleIcon, Tick02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, type ReactNode, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Item,
@@ -11,6 +14,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
+import type { ConnectionState } from "../lib/connection-state";
 import {
   canShowLess,
   lessVisible,
@@ -28,20 +32,126 @@ import { PluginRowList, PluginSection } from "./plugin-section";
 
 export type ConnectHandler = (entry: CatalogEntry) => void;
 
+function rowKey(entry: Pick<CatalogEntry, "kind" | "id">): string {
+  return `${entry.kind}:${entry.id}`;
+}
+
 /**
- * One catalog row: logo, name, one-line description and "Connect". Memoized:
- * a section can hold all 1 348 Vercel Connect rows, so pass a stable
- * `onConnect` (wired in the Connect dialog step).
+ * Moves focus to a row's action button (its label changes from "Connect" to
+ * "Manage" and back, so the button that opened a dialog may be gone when the
+ * dialog closes). Returns false when the row is not on screen.
+ */
+export function focusRowAction(
+  entry: Pick<CatalogEntry, "kind" | "id">,
+): boolean {
+  const rows = document.querySelectorAll<HTMLElement>(
+    `[data-entry-key="${CSS.escape(rowKey(entry))}"]`,
+  );
+  for (const row of rows) {
+    if (row.closest("[hidden]")) {
+      continue;
+    }
+    const button = row.querySelector<HTMLButtonElement>(
+      "[data-slot=item-actions] button",
+    );
+    if (button) {
+      button.focus();
+      return true;
+    }
+  }
+  return false;
+}
+
+function RowAction({
+  entry,
+  state,
+  onConnect,
+  onManage,
+}: {
+  entry: CatalogEntry;
+  state: ConnectionState;
+  onConnect?: ConnectHandler;
+  onManage?: ConnectHandler;
+}) {
+  if (state === "connected") {
+    return (
+      <>
+        <Badge variant="secondary">
+          <HugeiconsIcon
+            icon={Tick02Icon}
+            strokeWidth={2}
+            data-icon="inline-start"
+          />
+          Connected
+        </Badge>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Manage ${entry.name}`}
+          onClick={onManage ? () => onManage(entry) : undefined}
+        >
+          Manage
+        </Button>
+      </>
+    );
+  }
+  if (state === "unreadable") {
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-label={`Re-enter credential for ${entry.name}`}
+        className="text-destructive"
+        onClick={onManage ? () => onManage(entry) : undefined}
+      >
+        <HugeiconsIcon
+          icon={AlertCircleIcon}
+          strokeWidth={2}
+          data-icon="inline-start"
+        />
+        Re-enter credential
+      </Button>
+    );
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      aria-label={`Connect ${entry.name}`}
+      onClick={onConnect ? () => onConnect(entry) : undefined}
+    >
+      Connect
+    </Button>
+  );
+}
+
+/**
+ * One catalog row: logo, name, one-line description and its action
+ * ("Connect", "Connected" + "Manage", or "Re-enter credential"). Memoized: a
+ * section can hold all 1 348 Vercel Connect rows, so the handlers must be
+ * stable and `state` is a primitive.
  */
 export const CatalogRow = memo(function CatalogRow({
   entry,
+  state = "none",
   onConnect,
+  onManage,
 }: {
   entry: CatalogEntry;
+  state?: ConnectionState;
   onConnect?: ConnectHandler;
+  onManage?: ConnectHandler;
 }) {
   return (
-    <Item role="listitem" className="rounded-none px-4 py-3">
+    <Item
+      role="listitem"
+      className="rounded-none px-4 py-3"
+      data-connection-state={state}
+      data-entry-key={rowKey(entry)}
+    >
       <ItemMedia>
         <PluginLogo entry={entry} />
       </ItemMedia>
@@ -59,19 +169,18 @@ export const CatalogRow = memo(function CatalogRow({
         )}
       </ItemContent>
       <ItemActions>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`Connect ${entry.name}`}
-          onClick={onConnect ? () => onConnect(entry) : undefined}
-        >
-          Connect
-        </Button>
+        <RowAction
+          entry={entry}
+          state={state}
+          onConnect={onConnect}
+          onManage={onManage}
+        />
       </ItemActions>
     </Item>
   );
 });
+
+const NO_ENTRIES: readonly CatalogEntry[] = [];
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && error.message
@@ -92,6 +201,9 @@ export function CatalogSection({
   hidden,
   action,
   onConnect,
+  onManage,
+  states,
+  pinned = NO_ENTRIES,
 }: {
   kind: PagedSectionKind;
   title: string;
@@ -100,6 +212,11 @@ export function CatalogSection({
   /** Rendered next to the heading (e.g. MCP's "Connect custom"). */
   action?: ReactNode;
   onConnect?: ConnectHandler;
+  onManage?: ConnectHandler;
+  /** Connection state by entry id, for this section's kind only. */
+  states?: ReadonlyMap<string, ConnectionState>;
+  /** Rows above the catalog rows, outside paging (custom MCP servers). */
+  pinned?: readonly CatalogEntry[];
 }) {
   const config = SECTION_CONFIG[kind];
   const [entries, setEntries] = useState(initial.entries);
@@ -159,8 +276,14 @@ export function CatalogSection({
   return (
     <PluginSection id={sectionId} title={title} action={action} hidden={hidden}>
       <PluginRowList data-catalog-kind={kind}>
-        {rows.map((entry) => (
-          <CatalogRow key={entry.id} entry={entry} onConnect={onConnect} />
+        {[...pinned, ...rows].map((entry) => (
+          <CatalogRow
+            key={entry.id}
+            entry={entry}
+            state={states?.get(entry.id) ?? "none"}
+            onConnect={onConnect}
+            onManage={onManage}
+          />
         ))}
       </PluginRowList>
       {(moreLabel || lessAvailable || error) && (
