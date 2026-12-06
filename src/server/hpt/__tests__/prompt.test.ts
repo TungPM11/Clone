@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { MAX_CONTEXT_CHARS, SANDBOX_PACKAGES } from "../limits";
+import { buildTurns, SYSTEM_PROMPT } from "../prompt";
+
+const nonSystemChars = (turns: { role: string; content: string }[]) =>
+  turns
+    .filter((t) => t.role !== "system")
+    .reduce((sum, t) => sum + t.content.length, 0);
+
+describe("buildTurns", () => {
+  it('system prompt teaches the "// file:" block protocol and lists SANDBOX_PACKAGES', () => {
+    expect(SYSTEM_PROMPT).toContain("// file:");
+    expect(SYSTEM_PROMPT).toContain("src/App.tsx");
+    for (const pkg of SANDBOX_PACKAGES) {
+      expect(SYSTEM_PROMPT).toContain(pkg);
+    }
+    expect(SYSTEM_PROMPT.toLowerCase()).not.toContain("v0");
+  });
+
+  it("no files → system + user turns only", () => {
+    const turns = buildTurns({ history: [], files: [], userMessage: "hi" });
+    expect(turns).toEqual([
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: "hi" },
+    ]);
+  });
+
+  it("existing files appear in a context turn as path plus content", () => {
+    const turns = buildTurns({
+      history: [],
+      files: [
+        { path: "src/App.tsx", content: "export default function App() {}" },
+      ],
+      userMessage: "make it blue",
+    });
+    const ctx = turns[1];
+    expect(ctx?.role).toBe("user");
+    expect(ctx?.content).toContain("// file: src/App.tsx");
+    expect(ctx?.content).toContain("export default function App() {}");
+    expect(turns[2]?.role).toBe("assistant");
+    expect(turns.at(-1)).toEqual({ role: "user", content: "make it blue" });
+  });
+
+  it("when files exceed MAX_CONTEXT_CHARS the largest files are omitted from content but all paths are still listed", () => {
+    const big = "x".repeat(MAX_CONTEXT_CHARS);
+    const turns = buildTurns({
+      history: [],
+      files: [
+        { path: "src/big.ts", content: big },
+        { path: "src/App.tsx", content: "const small = 1;" },
+      ],
+      userMessage: "change it",
+    });
+    const all = turns.map((t) => t.content).join("\n");
+    expect(all).toContain("const small = 1;");
+    expect(all).not.toContain(big);
+    expect(all).toContain("src/big.ts");
+    expect(all).toMatch(/omitted|not shown/i);
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+  });
+
+  it("history keeps only the last 6 messages", () => {
+    const history = Array.from({ length: 10 }, (_, i) => ({
+      role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      content: `msg-${i}`,
+    }));
+    const turns = buildTurns({ history, files: [], userMessage: "now" });
+    expect(turns.map((t) => t.content)).toEqual([
+      SYSTEM_PROMPT,
+      "msg-4",
+      "msg-5",
+      "msg-6",
+      "msg-7",
+      "msg-8",
+      "msg-9",
+      "now",
+    ]);
+  });
+
+  it("total character count never exceeds MAX_CONTEXT_CHARS plus system prompt length", () => {
+    const history = Array.from({ length: 6 }, (_, i) => ({
+      role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
+      content: "h".repeat(6000),
+    }));
+    const turns = buildTurns({
+      history,
+      files: [
+        { path: "a.ts", content: "a".repeat(9000) },
+        { path: "b.ts", content: "b".repeat(9000) },
+      ],
+      userMessage: "u".repeat(3000),
+    });
+    const total = turns.reduce((s, t) => s + t.content.length, 0);
+    expect(total).toBeLessThanOrEqual(MAX_CONTEXT_CHARS + SYSTEM_PROMPT.length);
+    expect(turns.at(-1)?.content).toBe("u".repeat(3000));
+  });
+
+  it("keeps an oversized user message but drops history and file contents", () => {
+    const msg = "m".repeat(MAX_CONTEXT_CHARS + 500);
+    const turns = buildTurns({
+      history: [{ role: "user", content: "old" }],
+      files: [{ path: "src/App.tsx", content: "secret-content" }],
+      userMessage: msg,
+    });
+    expect(turns).toEqual([
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: msg },
+    ]);
+  });
+
+  it("drops the oldest history first when the budget is tight", () => {
+    const history = [
+      { role: "user" as const, content: "o".repeat(5000) },
+      { role: "assistant" as const, content: "recent" },
+    ];
+    const turns = buildTurns({
+      history,
+      files: [{ path: "a.ts", content: "a".repeat(15_000) }],
+      userMessage: "u".repeat(4000),
+    });
+    const contents = turns.map((t) => t.content);
+    expect(contents).toContain("recent");
+    expect(contents).not.toContain("o".repeat(5000));
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+  });
+});
