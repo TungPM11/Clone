@@ -16,7 +16,7 @@
  * identical to sanitizeSvg(x).
  */
 
-export const MAX_SVG_LENGTH = 20_000;
+export const MAX_SVG_CHARS = 128_000;
 const MAX_DEPTH = 64;
 
 const ELEMENT_NAMES = [
@@ -701,7 +701,7 @@ function step(state: State): boolean {
 }
 
 export function sanitizeSvg(input: string): string | null {
-  if (typeof input !== "string" || input.length > MAX_SVG_LENGTH) {
+  if (typeof input !== "string" || input.length > MAX_SVG_CHARS) {
     return null;
   }
   const src = input.replace(/^\ufeff/, "").trim();

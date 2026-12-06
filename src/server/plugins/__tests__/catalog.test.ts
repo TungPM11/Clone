@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +21,7 @@ import {
   serviceKeyOf,
   setCatalogDirForTests,
 } from "../catalog";
+import { sanitizeSvg } from "../svg";
 
 const KINDS: CatalogKind[] = [
   "integration",
@@ -201,6 +209,136 @@ describe("kind and id validation", () => {
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("catalog (real data, default directory)", () => {
+  const DATA_DIR = resolve(FIXTURE_DIR, "..");
+  beforeEach(() => setCatalogDirForTests(null));
+  afterEach(() => setCatalogDirForTests(null));
+
+  function all(kind: CatalogKind) {
+    return listCatalog(kind, { offset: 0, limit: 100_000 }).entries;
+  }
+
+  function everyEntry() {
+    return KINDS.flatMap((kind) => all(kind));
+  }
+
+  it("integration has 1348 unique entries and the first five are Slack, GitHub, Notion, Linear, Microsoft (featured)", () => {
+    const entries = all("integration");
+    expect(entries).toHaveLength(1348);
+    expect(entries.slice(0, 5).map((e) => e.name)).toEqual([
+      "Slack",
+      "GitHub",
+      "Notion",
+      "Linear",
+      "Microsoft",
+    ]);
+    expect(entries.slice(0, 5).every((e) => e.featured)).toBe(true);
+    expect(entries.filter((e) => e.featured)).toHaveLength(5);
+  });
+
+  it("marketplace has 21, mcp has 16, skill has 5 (vercel-react-best-practices, web-design-guidelines, vercel-composition-patterns, next-best-practices, vercel-react-view-transitions), connector has 2", () => {
+    expect(catalogTotals()).toEqual({
+      integration: 1348,
+      marketplace: 21,
+      mcp: 16,
+      skill: 5,
+      connector: 2,
+    });
+    expect(all("skill").map((e) => e.name)).toEqual([
+      "vercel-react-best-practices",
+      "web-design-guidelines",
+      "vercel-composition-patterns",
+      "next-best-practices",
+      "vercel-react-view-transitions",
+    ]);
+    for (const skill of all("skill")) {
+      expect(skill.skill?.href).toMatch(
+        /^https:\/\/skills\.sh\/[^/]+\/[^/]+\/[^/]+$/,
+      );
+      expect(skill.skill?.author).not.toBe("");
+    }
+    expect(all("connector").map((e) => [e.name, e.description])).toEqual([
+      ["GitHub", "Link your GitHub account to HPT."],
+      ["Figma", "Paste links from Figma into HPT."],
+    ]);
+  });
+
+  it("names and ids are unique per kind", () => {
+    for (const kind of KINDS) {
+      const entries = all(kind);
+      expect(new Set(entries.map((e) => e.id)).size, kind).toBe(entries.length);
+      expect(new Set(entries.map((e) => e.name)).size, kind).toBe(
+        entries.length,
+      );
+    }
+  });
+
+  it("at most 1% of entries lack a logo and every referenced logo file exists", () => {
+    const ALL = everyEntry();
+    // Skills never carry a logo (the UI draws a book icon for kind "skill"),
+    // so the 1% budget counts integration, marketplace, mcp and connector
+    // only: 1 387 entries, at most 13 without a logo.
+    const counted = ALL.filter((e) => e.kind !== "skill");
+    expect(counted).toHaveLength(1387);
+    const missing = counted.filter((e) => e.logo.light === null);
+    expect(missing.length).toBeLessThanOrEqual(13);
+    for (const skill of all("skill")) {
+      expect(skill.logo).toEqual({ light: null, dark: null });
+      expect(skill.description).toBe(`by ${skill.skill?.author}`);
+    }
+    for (const entry of ALL) {
+      if (entry.logo.dark !== null) {
+        expect(entry.logo.light, entry.id).not.toBeNull();
+      }
+      for (const path of [entry.logo.light, entry.logo.dark]) {
+        if (path !== null) {
+          expect(existsSync(logoFilePath(DATA_DIR, path)), path).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("every committed logo is already sanitized (sanitizeSvg(file) deep-equals the file content)", () => {
+    let checked = 0;
+    for (const entry of everyEntry()) {
+      for (const path of [entry.logo.light, entry.logo.dark]) {
+        if (path === null) {
+          continue;
+        }
+        const content = readFileSync(logoFilePath(DATA_DIR, path), "utf8");
+        expect(sanitizeSvg(content), path).toEqual(content);
+        checked += 1;
+      }
+    }
+    expect(checked).toBeGreaterThan(1300);
+  });
+
+  it("no committed data file contains the owner's account details", () => {
+    const files = readdirSync(DATA_DIR).filter(
+      (f) => f.endsWith(".json") || f.endsWith(".md"),
+    );
+    expect(files.length).toBeGreaterThanOrEqual(5);
+    for (const file of files) {
+      const text = readFileSync(join(DATA_DIR, file), "utf8");
+      for (const needle of [
+        /TungPM11/i,
+        /tungp/i,
+        /@gmail/i,
+        /Upgrade to Connect/i,
+        /is linked through your Vercel account/i,
+      ]) {
+        expect(needle.test(text), `${file} ${needle}`).toBe(false);
+      }
+    }
+  });
+
+  it("descriptions mentioning v0 are rewritten to HPT", () => {
+    for (const entry of everyEntry()) {
+      expect(/\bv0\b/i.test(entry.description), entry.id).toBe(false);
     }
   });
 });

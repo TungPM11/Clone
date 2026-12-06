@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { FIXTURE_DIR } from "../catalog";
-import { sanitizeSvg } from "../svg";
+import { MAX_SVG_CHARS, sanitizeSvg } from "../svg";
 
 const wrap = (inner: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${inner}</svg>`;
@@ -83,7 +83,18 @@ click='z()'/><g onmouseover="a"><circle r="1"/></g>`,
     expect(sanitizeSvg('<svg viewBox="0 0 1 1>')).toBeNull();
     expect(sanitizeSvg("<svg></svg><svg></svg>")).toBeNull();
     expect(sanitizeSvg("<svg></svg>trailing")).toBeNull();
-    expect(sanitizeSvg(wrap(`<path d="${"M0 0".repeat(7000)}"/>`))).toBeNull();
+  });
+
+  it("returns null above the cap (MAX_SVG_CHARS = 128 000)", () => {
+    expect(MAX_SVG_CHARS).toBe(128_000);
+    const sized = (total: number) => {
+      const empty = wrap(`<path d=""/>`);
+      return wrap(`<path d="${"M".repeat(total - empty.length)}"/>`);
+    };
+    expect(sized(128_000)).toHaveLength(128_000);
+    expect(sanitizeSvg(sized(128_000))).not.toBeNull();
+    expect(sized(128_001)).toHaveLength(128_001);
+    expect(sanitizeSvg(sized(128_001))).toBeNull();
   });
 
   it("accepts an xml declaration and a simple DOCTYPE, dropping them", () => {
