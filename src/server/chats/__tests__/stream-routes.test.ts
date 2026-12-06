@@ -251,7 +251,7 @@ describe("POST /api/chats (create)", () => {
     expect(errors).toHaveBeenCalled();
   });
 
-  it("a database error mid-stream is not leaked to the client and the empty chat is deleted", async () => {
+  it("a database error saving the messages is not leaked to the client and the empty chat is deleted", async () => {
     const server = await startModel(["x"]);
     const errors = vi
       .spyOn(console, "error")
@@ -261,16 +261,13 @@ describe("POST /api/chats (create)", () => {
       error: new Error('duplicate key value violates "secret_constraint_xyz"'),
     };
 
+    // The messages are saved before the first (`chat`) event, so the failure
+    // surfaces as a real HTTP error instead of a stream error event.
     const res = await createRoute(post({ message: "hi" }));
-    expect(res.status).toBe(200);
-    const error = await readV0Stream(res).final.catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(V0StreamError);
-    expect((error as V0StreamError).message).not.toContain(
-      "secret_constraint_xyz",
-    );
-    expect((error as V0StreamError).message).toBe(
-      "The reply could not be generated.",
-    );
+    expect(res.status).toBe(500);
+    const body = await res.text();
+    expect(body).not.toContain("secret_constraint_xyz");
+    expect(JSON.parse(body).message).toBe("Failed to start the chat");
     mocks.fault = undefined;
     expect(await chatRows()).toEqual([]);
     expect(server.requests).toHaveLength(0);

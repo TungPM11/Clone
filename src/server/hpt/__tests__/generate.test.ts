@@ -497,6 +497,28 @@ describe("generateReply", () => {
     acquireGeneration(chatId).release();
   });
 
+  it("saves the user and assistant messages before yielding the chat event", async () => {
+    const gen = generateReply(
+      { chatId, message: "Make a button", newChat: true },
+      { streamModel: fakeModel(["Ok."], { hang: true }) },
+    );
+
+    const first = await gen.next();
+    expect(first.value).toMatchObject({ object: "chat", id: chatId });
+
+    const rows = await getDb()
+      .select()
+      .from(hpt_messages)
+      .where(eq(hpt_messages.chat_id, chatId));
+    expect(rows.map((r) => [r.role, r.status, r.content]).sort()).toEqual([
+      ["assistant", "streaming", ""],
+      ["user", "done", "Make a button"],
+    ]);
+
+    await gen.return(undefined);
+    expect((await assistantRow()).status).toBe("stopped");
+  });
+
   it("the caller's signal aborts the generation with status stopped", async () => {
     const controller = new AbortController();
     const events = await collect(

@@ -342,10 +342,11 @@ async function prepareTurns(
   return { turns, known: new Set(files.map((f) => f.path)) };
 }
 
-/** Yields the `chat` snapshot, then `chat.title` when a new chat is named. */
-async function* openChat(
-  input: GenerateReplyInput,
-): AsyncGenerator<HptStreamEvent> {
+/**
+ * Loads (and, for a new chat, names) the chat. Returns the opening events:
+ * the `chat` snapshot, then `chat.title` when a new chat is named.
+ */
+async function openChat(input: GenerateReplyInput): Promise<HptStreamEvent[]> {
   const row = await getChat(input.chatId);
   if (!row) {
     throw new HttpError(404, "Chat not found");
@@ -354,10 +355,15 @@ async function* openChat(
   if (title) {
     await renameChat(input.chatId, title);
   }
-  yield event({ object: "chat", ...toChat(title ? { ...row, title } : row) });
+  const opening = [
+    event({ object: "chat", ...toChat(title ? { ...row, title } : row) }),
+  ];
   if (title) {
-    yield event({ object: "chat.title", id: input.chatId, delta: title });
+    opening.push(
+      event({ object: "chat.title", id: input.chatId, delta: title }),
+    );
   }
+  return opening;
 }
 
 /** Saves the user message and an empty streaming assistant message. */
@@ -406,7 +412,9 @@ function linkSignal(signal: AbortSignal | undefined, abort: () => void) {
  * user and assistant messages and every closed file block.
  *
  * Order: `chat` snapshot, `chat.title` (new chats), `message.parts.chunk`
- * deltas (throttled), and on failure a final `error` event. All persistence
+ * deltas (throttled), and on failure a final `error` event. The user and the
+ * (empty, streaming) assistant messages are saved before the `chat` event,
+ * so a client that learns the chat id already finds them. All persistence
  * and the registry release happen before the final events are yielded, so a
  * consumer that stops reading after an error loses nothing.
  */
@@ -436,11 +444,12 @@ export async function* generateReply(
   };
 
   try {
-    yield* openChat(input);
+    const opening = await openChat(input);
     const { turns, known } = await prepareTurns(chatId, input.message);
     const assistant = await insertMessages(chatId, input.message);
     handle.setMessageId(assistant.id);
     reply = new ReplyState(chatId, assistant.id, known);
+    yield* opening;
     yield* emitDelta(reply);
 
     const parser = createFileBlockParser();
