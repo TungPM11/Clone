@@ -109,10 +109,14 @@ export const defaultDockerRunner: DockerRunner = (args, opts) =>
 
 /** Top-level directories the model may write; everything else is template. */
 const ALLOWED_ROOTS = new Set(["src", "public"]);
-/** Template files inside the allowed roots (compared lower-case). */
+/**
+ * Template files inside the allowed roots (compared lower-case). The entry
+ * and stylesheet use names models do not pick, so a model's own
+ * `src/main.tsx` / `src/index.css` are ordinary (unused unless imported).
+ */
 const PROTECTED_FILES = new Set([
-  "src/main.tsx",
-  "src/index.css",
+  "src/hpt-entry.tsx",
+  "src/hpt-tailwind.css",
   "public/index.html",
 ]);
 const SEGMENT = /^[A-Za-z0-9_.@-]+$/;
@@ -163,8 +167,10 @@ function pathError(p: string): string | null {
   if (PROTECTED_FILES.has(p.toLowerCase())) {
     return "this file belongs to the sandbox template";
   }
-  if (splitUstarName(p) === null) {
-    return "path does not fit a tar header";
+  // createTar writes a header for the file and for every parent `dir/`.
+  const headers = [p, ...parentDirs(p).map((d) => `${d}/`)];
+  if (headers.some((h) => splitUstarName(h) === null)) {
+    return "path does not fit a tar header (directory or file name too long)";
   }
   return null;
 }
@@ -481,12 +487,10 @@ export async function buildProject(
   if (!valid.ok) {
     return { ok: false, log: `Build aborted: ${valid.error}` };
   }
-  const tar = createTar(
-    files.map((f) => ({
-      path: f.path,
-      content: Buffer.from(f.content, "utf8"),
-    })),
-  );
+  const tar = packageFiles(files);
+  if (typeof tar === "string") {
+    return { ok: false, log: tail(tar) };
+  }
 
   const buildId = `${Date.now()}-${randomBytes(4).toString("hex")}`;
   const name = `hpt-build-${chatId}-${buildId}`;
@@ -530,6 +534,22 @@ export async function buildProject(
     // Always, also after a failed or timed-out create: it may have left a
     // container behind. `rm -f` of a name that does not exist is harmless.
     await removeContainer(run, name);
+  }
+}
+
+/** The input tar, or an error log. Never throws, never calls docker. */
+function packageFiles(files: readonly ProjectFile[]): Buffer | string {
+  try {
+    return createTar(
+      files.map((f) => ({
+        path: f.path,
+        content: Buffer.from(f.content, "utf8"),
+      })),
+    );
+  } catch (error) {
+    // Validation should make this unreachable.
+    const message = error instanceof Error ? error.message : String(error);
+    return `Build aborted: could not package the files (${message}).`;
   }
 }
 

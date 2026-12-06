@@ -284,6 +284,56 @@ describe("buildProject (fake docker)", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("a directory segment too long for a tar header aborts before docker create (no throw)", async () => {
+    const { run, calls } = fakeDocker({});
+    const bad = `src/${"a".repeat(100)}/a.ts`;
+    const result = await buildProject(
+      CHAT_ID,
+      [...HELLO, { path: bad, content: "" }],
+      { run, buildsDir },
+    );
+    expect(result).toEqual({
+      ok: false,
+      log: expect.stringContaining("does not fit a tar header"),
+    });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("a 99-character directory segment still builds a valid tar", async () => {
+    const { run, calls } = fakeDocker({});
+    const ok = `src/${"a".repeat(99)}/a.ts`;
+    const result = await buildProject(
+      CHAT_ID,
+      [...HELLO, { path: ok, content: "export const a = 1;\n" }],
+      { run, buildsDir },
+    );
+    expect(result.ok).toBe(true);
+    const cpIn = calls.find((c) => c.args[0] === "cp" && c.args[1] === "-");
+    const entries = parseTar(cpIn?.input ?? Buffer.alloc(0));
+    expect(entries.map((e) => e.path)).toContain(`src/${"a".repeat(99)}/`);
+    expect(entries.find((e) => e.path === ok)?.content.toString()).toBe(
+      "export const a = 1;\n",
+    );
+  });
+
+  it("model-written src/main.tsx and src/index.css are ordinary files", async () => {
+    const { run, calls } = fakeDocker({});
+    const files = [
+      ...HELLO,
+      { path: "src/main.tsx", content: 'import App from "./App";\n' },
+      { path: "src/index.css", content: "body { margin: 0; }\n" },
+    ];
+    const result = await buildProject(CHAT_ID, files, { run, buildsDir });
+    expect(result.ok).toBe(true);
+    const cpIn = calls.find((c) => c.args[0] === "cp" && c.args[1] === "-");
+    const entries = parseTar(cpIn?.input ?? Buffer.alloc(0));
+    for (const f of files) {
+      expect(entries.find((e) => e.path === f.path)?.content.toString()).toBe(
+        f.content,
+      );
+    }
+  });
+
   it("rejects an unsafe chatId before docker create is called", async () => {
     for (const bad of ["", "../x", "a/b", "a b", "x".repeat(65), "-x"]) {
       const { run, calls } = fakeDocker({});
@@ -391,10 +441,11 @@ describe("validateProjectFiles", () => {
       "tsconfig.node.json",
       "Dockerfile",
       ".dockerignore",
-      "src/main.tsx",
-      "SRC/main.tsx",
-      "src/Main.tsx",
-      "src/index.css",
+      "src/hpt-entry.tsx",
+      "SRC/hpt-entry.tsx",
+      "src/HPT-Entry.tsx",
+      "src/hpt-tailwind.css",
+      "src/HPT-TAILWIND.CSS",
       "public/index.html",
       "src",
       "public",
@@ -440,6 +491,15 @@ describe("validateProjectFiles", () => {
   it("rejects paths over MAX_PATH_LENGTH and segments that do not fit a tar header", () => {
     rejects(`src/${"a".repeat(MAX_PATH_LENGTH)}.ts`);
     rejects(`src/${"a".repeat(101)}.ts`);
+    // Directory headers (`dir/`) must fit too, not just the file path.
+    rejects(`src/${"a".repeat(100)}/a.ts`);
+    rejects(`src/x/${"a".repeat(100)}/b/c.ts`);
+    expect(validateProjectFiles([file(`src/${"a".repeat(99)}/a.ts`)])).toEqual({
+      ok: true,
+    });
+    expect(
+      validateProjectFiles([file("src/main.tsx"), file("src/index.css")]),
+    ).toEqual({ ok: true });
     expect(
       validateProjectFiles([
         file(`src/${"a".repeat(90)}/${"b".repeat(95)}.ts`),
@@ -554,18 +614,25 @@ describe("sandbox template", () => {
     }
   });
 
-  it("main.tsx imports ./App and ./index.css; vite base is relative", () => {
-    const main = readFileSync(
-      path.join("docker", "sandbox", "src", "main.tsx"),
-      "utf8",
+  it("index.html loads src/hpt-entry.tsx, which imports ./App and ./hpt-tailwind.css; vite base is relative", () => {
+    const sandbox = (...p: string[]) =>
+      readFileSync(path.join("docker", "sandbox", ...p), "utf8");
+    expect(sandbox("index.html")).toContain('src="/src/hpt-entry.tsx"');
+    const entry = sandbox("src", "hpt-entry.tsx");
+    expect(entry).toMatch(/from "\.\/App"/);
+    expect(entry).toContain('import "./hpt-tailwind.css"');
+    expect(sandbox("src", "hpt-tailwind.css")).toContain(
+      '@import "tailwindcss"',
     );
-    expect(main).toMatch(/from "\.\/App"/);
-    expect(main).toContain('import "./index.css"');
-    const vite = readFileSync(
-      path.join("docker", "sandbox", "vite.config.ts"),
-      "utf8",
+    expect(sandbox("vite.config.ts")).toContain('base: "./"');
+    // main.tsx / index.css are free for the model: the template has none.
+    expect(existsSync(path.join("docker", "sandbox", "src", "main.tsx"))).toBe(
+      false,
     );
-    expect(vite).toContain('base: "./"');
+    expect(existsSync(path.join("docker", "sandbox", "src", "index.css"))).toBe(
+      false,
+    );
+    expect(sandbox("Dockerfile")).not.toMatch(/main\.tsx|index\.css/);
   });
 });
 
@@ -685,6 +752,48 @@ describe.skipIf(!process.env.HPT_E2E)("buildProject (real docker)", () => {
       return;
     }
     expect(result.log).toContain("Could not resolve './App'");
+  }, 120_000);
+
+  it("a project with model-written src/main.tsx and src/index.css builds", async () => {
+    const result = await build([
+      {
+        path: "src/App.tsx",
+        content: [
+          'import "./index.css";',
+          "export default function App() {",
+          '  return <h1 className="model-title text-blue-700">Hi</h1>;',
+          "}",
+          "",
+        ].join("\n"),
+      },
+      {
+        path: "src/main.tsx",
+        content: [
+          'import { createRoot } from "react-dom/client";',
+          'import App from "./App";',
+          'import "./index.css";',
+          'createRoot(document.getElementById("root")!).render(<App />);',
+          "",
+        ].join("\n"),
+      },
+      {
+        path: "src/index.css",
+        content:
+          '@import "tailwindcss";\n.model-title { letter-spacing: 3px; }\n',
+      },
+    ]);
+    if (!result.ok) {
+      throw new Error(result.log);
+    }
+    const html = readFileSync(path.join(result.outDir, "index.html"), "utf8");
+    expect(html).toContain('src="./assets/');
+    const assets = readdirSync(path.join(result.outDir, "assets"));
+    const css = assets
+      .filter((a) => a.endsWith(".css"))
+      .map((a) => readFileSync(path.join(result.outDir, "assets", a), "utf8"))
+      .join("\n");
+    expect(css).toContain("letter-spacing");
+    expect(css).toContain("text-blue-700");
   }, 120_000);
 
   it("a timeout stops and removes the running container", async () => {
