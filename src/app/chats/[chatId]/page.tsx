@@ -4,16 +4,13 @@ import { AppHeader } from "@/components/layout/app-header";
 import { LoadErrorState, MissingKeyState } from "@/components/load-states";
 import { ChatWorkspace } from "@/features/chat/components/chat-workspace";
 import { ChatWorkspaceSkeleton } from "@/features/chat/components/chat-workspace-skeleton";
-import { LegacyChatNotice } from "@/features/chat/components/legacy-chat-notice";
 import { isApiKeyErrorCode } from "@/lib/api-error-codes";
 import { requireSessionUserId } from "@/server/auth/session";
 import {
   getUserChat,
   type UserChatWithMessages,
 } from "@/server/chats/get-user-chat";
-import { getOwnedChatVersion } from "@/server/chats/ownership";
 import { chatIdSchema } from "@/server/chats/schemas";
-import type { ChatApiVersion } from "@/server/db/schema";
 import { HttpError } from "@/server/http/errors";
 import { getChatPreviewTarget } from "@/server/preview/preview-url";
 
@@ -38,21 +35,6 @@ async function ChatContent({ params }: { params: ChatParams }) {
 
   if (!chatIdSchema.safeParse(chatId).success) {
     notFound();
-  }
-
-  let version: ChatApiVersion | null = null;
-  try {
-    version = await getOwnedChatVersion(chatId, userId);
-  } catch (error) {
-    if (!isNotFound(error)) {
-      throw error;
-    }
-  }
-  if (!version) {
-    notFound();
-  }
-  if (version === "v1") {
-    return <LegacyChatNotice chatId={chatId} />;
   }
 
   let data: UserChatWithMessages;

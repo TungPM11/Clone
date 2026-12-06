@@ -59,3 +59,13 @@ export function stopGeneration(chatId: string, messageId: string): boolean {
   entry.controller.abort();
   return true;
 }
+
+/** Aborts whatever generation is running for the chat (e.g. on delete). */
+export function abortChatGeneration(chatId: string): boolean {
+  const entry = active.get(chatId);
+  if (!entry || entry.controller.signal.aborted) {
+    return false;
+  }
+  entry.controller.abort();
+  return true;
+}

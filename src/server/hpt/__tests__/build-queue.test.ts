@@ -374,6 +374,55 @@ describe("build queue", () => {
   });
 });
 
+describe("forgetChat", () => {
+  it("drops state, cancels a pending build and removes the build output", async () => {
+    const builds = manualBuilds();
+    const queue = queueWith({ build: builds.build });
+    queue.requestBuild(A);
+    await advance(600);
+    await builds.succeed();
+    const dir = queue.getServedBuildDir(A) as string;
+    expect(existsSync(dir)).toBe(true);
+
+    queue.requestBuild(A); // debounce timer pending
+    await queue.forgetChat(A);
+    await advance(1000);
+
+    expect(builds.build).toHaveBeenCalledTimes(1);
+    expect(existsSync(path.join(buildsDir, A))).toBe(false);
+    expect(queue.getBuildState(A)).toEqual({ status: "idle", version: 0 });
+    expect(queue.getServedBuildDir(A)).toBeNull();
+  });
+
+  it("does not touch other chats and never throws", async () => {
+    const builds = manualBuilds();
+    const removeDir = vi.fn().mockRejectedValue(new Error("EBUSY"));
+    const queue = queueWith({ build: builds.build, removeDir });
+    queue.requestBuild(B);
+    await advance(600);
+    await builds.succeed();
+
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await expect(queue.forgetChat(A)).resolves.toBeUndefined();
+    expect(queue.getBuildState(B).status).toBe("ready");
+    expect(queue.getServedBuildDir(B)).not.toBeNull();
+  });
+
+  it("removes output written by a build that was running when the chat was forgotten", async () => {
+    const builds = manualBuilds();
+    const queue = queueWith({ build: builds.build });
+    queue.requestBuild(A);
+    await advance(600);
+    await queue.forgetChat(A);
+    await builds.succeed();
+
+    await vi.waitFor(() =>
+      expect(existsSync(path.join(buildsDir, A))).toBe(false),
+    );
+    expect(queue.getServedBuildDir(A)).toBeNull();
+  });
+});
+
 describe("getBuildsRoot", () => {
   it("resolves builds under HPT_DATA_DIR or .hpt-data", () => {
     vi.stubEnv("HPT_DATA_DIR", path.join(buildsDir, "data"));

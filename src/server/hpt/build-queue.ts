@@ -60,6 +60,8 @@ export interface BuildQueue {
   getBuildState(chatId: string): BuildState;
   ensureBuilt(chatId: string): Promise<void>;
   getServedBuildDir(chatId: string): string | null;
+  /** Drops the chat's queue state and removes its build output (best-effort). */
+  forgetChat(chatId: string): Promise<void>;
 }
 
 interface Entry {
@@ -71,6 +73,7 @@ interface Entry {
   queued: boolean;
   running: boolean;
   dirty: boolean;
+  forgotten: boolean;
   waiters: (() => void)[];
 }
 
@@ -106,6 +109,7 @@ export function createBuildQueue(
         queued: false,
         running: false,
         dirty: false,
+        forgotten: false,
         waiters: [],
       };
       entries.set(chatId, current);
@@ -201,7 +205,12 @@ export function createBuildQueue(
       e.log = "The build could not run because of an internal error.";
     } finally {
       e.running = false;
-      if (e.dirty) {
+      if (e.forgotten) {
+        // The chat was deleted while this build ran: drop what it wrote.
+        e.dirty = false;
+        e.goodDir = null;
+        await removeChatDir(chatId);
+      } else if (e.dirty) {
         e.dirty = false;
         enqueue(chatId);
       }
@@ -287,11 +296,47 @@ export function createBuildQueue(
     });
   }
 
+  async function removeChatDir(chatId: string): Promise<void> {
+    const dir = path.join(deps.buildsDir, chatId);
+    try {
+      await deps.removeDir(dir);
+    } catch (error) {
+      console.warn(`build-queue: could not remove ${dir}:`, error);
+    }
+  }
+
+  async function forgetChat(chatId: string): Promise<void> {
+    const e = entries.get(chatId);
+    if (e) {
+      if (e.timer !== undefined) {
+        clearTimeout(e.timer);
+        e.timer = undefined;
+      }
+      const at = fifo.indexOf(chatId);
+      if (at !== -1) {
+        fifo.splice(at, 1);
+      }
+      e.queued = false;
+      e.dirty = false;
+      e.forgotten = true;
+      e.goodDir = null;
+      entries.delete(chatId);
+      settle(e);
+    }
+    await removeChatDir(chatId);
+  }
+
   function getServedBuildDir(chatId: string): string | null {
     return entries.get(chatId)?.goodDir ?? null;
   }
 
-  return { requestBuild, getBuildState, ensureBuilt, getServedBuildDir };
+  return {
+    requestBuild,
+    getBuildState,
+    ensureBuilt,
+    getServedBuildDir,
+    forgetChat,
+  };
 }
 
 async function sweepContainers(run: DockerRunner): Promise<void> {
@@ -374,4 +419,12 @@ export function ensureBuilt(chatId: string): Promise<void> {
 
 export function getServedBuildDir(chatId: string): string | null {
   return defaultQueue().getServedBuildDir(chatId);
+}
+
+export function forgetChat(chatId: string): Promise<void> {
+  return defaultQueue()
+    .forgetChat(chatId)
+    .catch((error: unknown) => {
+      console.warn("build-queue: forgetChat failed:", error);
+    });
 }
