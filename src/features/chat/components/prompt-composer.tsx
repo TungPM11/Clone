@@ -134,6 +134,11 @@ export function PromptComposer({
         attachments={composer.attachments}
         onRemove={composer.removeAttachment}
       />
+      {composer.attachments.length > 0 && (
+        <p className="px-3 pt-1 text-muted-foreground text-xs">
+          The local model reads text only: attached images are ignored.
+        </p>
+      )}
       <PromptInputTextarea
         onChange={(event) => composer.setMessage(event.target.value)}
         onPaste={handlePaste}
