@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createFileBlockParser } from "../file-block-parser";
 import { MAX_CONTEXT_CHARS, SANDBOX_PACKAGES } from "../limits";
 import { buildTurns, SYSTEM_PROMPT } from "../prompt";
 
@@ -122,5 +123,37 @@ describe("buildTurns", () => {
     expect(contents).toContain("recent");
     expect(contents).not.toContain("o".repeat(5000));
     expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+  });
+});
+
+describe("SYSTEM_PROMPT worked example", () => {
+  const parse = (chunkSize: number) => {
+    const parser = createFileBlockParser();
+    const events = [];
+    for (let i = 0; i < SYSTEM_PROMPT.length; i += chunkSize) {
+      events.push(...parser.push(SYSTEM_PROMPT.slice(i, i + chunkSize)));
+    }
+    events.push(...parser.end());
+    return events;
+  };
+
+  for (const [label, size] of [
+    ["one chunk", SYSTEM_PROMPT.length],
+    ["7-character chunks", 7],
+  ] as const) {
+    it(`parses into exactly one src/App.tsx file (${label})`, () => {
+      const events = parse(size);
+      const ends = events.filter((e) => e.type === "file-end");
+      expect(events.filter((e) => e.type === "file-abort")).toEqual([]);
+      expect(ends).toHaveLength(1);
+      expect(ends[0]?.path).toBe("src/App.tsx");
+      expect(ends[0]?.content).toContain("export default");
+    });
+  }
+
+  it("example content has no bare fence line", () => {
+    const end = parse(SYSTEM_PROMPT.length).find((e) => e.type === "file-end");
+    const lines = end?.content.split("\n") ?? [];
+    expect(lines.some((l) => l.trim() === "```")).toBe(false);
   });
 });
