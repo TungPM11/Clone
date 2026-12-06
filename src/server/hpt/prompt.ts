@@ -48,6 +48,14 @@ const ACK: ChatTurn = {
   content: "Understood. I will build on these files.",
 };
 
+/**
+ * Appended to the user message when the project already has files. Saved
+ * assistant turns hold only their summary sentence (the files are stored
+ * apart), so a small model imitating them answers a follow-up with "I changed
+ * it" and no file block; the reminder right before its reply prevents that.
+ */
+export const EDIT_REMINDER = `(Reply with one short sentence, then every file you change as a complete fenced code block whose first line is "// file: <path>". A change is only applied when you write the whole file.)`;
+
 function renderFile(file: ProjectFile): string {
   return `${FENCE}\n// file: ${file.path}\n${file.content}${file.content.endsWith("\n") ? "" : "\n"}${FENCE}`;
 }
@@ -96,10 +104,14 @@ export function buildTurns(input: {
   userMessage: string;
 }): ChatTurn[] {
   const system: ChatTurn = { role: "system", content: SYSTEM_PROMPT };
-  const user: ChatTurn = { role: "user", content: input.userMessage };
+  const plain: ChatTurn = { role: "user", content: input.userMessage };
+  const user: ChatTurn =
+    input.files.length > 0
+      ? { role: "user", content: `${input.userMessage}\n\n${EDIT_REMINDER}` }
+      : plain;
   let remaining = MAX_CONTEXT_CHARS - user.content.length;
   if (remaining <= 0) {
-    return [system, user];
+    return [system, plain];
   }
 
   const context: ChatTurn[] = [];

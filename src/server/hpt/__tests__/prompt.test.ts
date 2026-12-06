@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createFileBlockParser } from "../file-block-parser";
 import { MAX_CONTEXT_CHARS, SANDBOX_PACKAGES } from "../limits";
-import { buildTurns, SYSTEM_PROMPT } from "../prompt";
+import { buildTurns, EDIT_REMINDER, SYSTEM_PROMPT } from "../prompt";
 
 const nonSystemChars = (turns: { role: string; content: string }[]) =>
   turns
@@ -39,7 +39,12 @@ describe("buildTurns", () => {
     expect(ctx?.content).toContain("// file: src/App.tsx");
     expect(ctx?.content).toContain("export default function App() {}");
     expect(turns[2]?.role).toBe("assistant");
-    expect(turns.at(-1)).toEqual({ role: "user", content: "make it blue" });
+    expect(turns.at(-1)).toEqual({
+      role: "user",
+      content: `make it blue
+
+${EDIT_REMINDER}`,
+    });
   });
 
   it("when files exceed MAX_CONTEXT_CHARS the largest files are omitted from content but all paths are still listed", () => {
@@ -93,7 +98,9 @@ describe("buildTurns", () => {
     });
     const total = turns.reduce((s, t) => s + t.content.length, 0);
     expect(total).toBeLessThanOrEqual(MAX_CONTEXT_CHARS + SYSTEM_PROMPT.length);
-    expect(turns.at(-1)?.content).toBe("u".repeat(3000));
+    expect(turns.at(-1)?.content).toBe(`${"u".repeat(3000)}
+
+${EDIT_REMINDER}`);
   });
 
   it("keeps an oversized user message but drops history and file contents", () => {
@@ -122,6 +129,25 @@ describe("buildTurns", () => {
     const contents = turns.map((t) => t.content);
     expect(contents).toContain("recent");
     expect(contents).not.toContain("o".repeat(5000));
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+  });
+  // Manual run: on a follow-up ("change the heading ...") qwen2.5-coder:7b
+  // answered "Done, I changed the heading" with no file block, imitating its
+  // previous turn, whose saved content is only the summary sentence.
+  it("a follow-up on existing files ends with a reminder to write the changed files as blocks", () => {
+    const turns = buildTurns({
+      history: [
+        { role: "user", content: "make a page" },
+        { role: "assistant", content: "I made a page." },
+      ],
+      files: [{ path: "src/App.tsx", content: "export default 1;" }],
+      userMessage: "change the heading",
+    });
+    const last = turns.at(-1);
+    expect(last?.role).toBe("user");
+    expect(last?.content.startsWith("change the heading")).toBe(true);
+    expect(last?.content).toContain(EDIT_REMINDER);
+    expect(EDIT_REMINDER).toContain("// file:");
     expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
   });
 });

@@ -20,6 +20,7 @@ import {
 import { generateReply } from "../generate";
 import { acquireGeneration, stopGeneration } from "../generation-registry";
 import { type ChatTurn, streamModel } from "../model";
+import { EDIT_REMINDER } from "../prompt";
 import type { HptStreamEvent } from "../stream-encoder";
 
 // Lets a test make upsertFiles reject (a save failing mid-reply).
@@ -575,7 +576,12 @@ describe("generateReply", () => {
     );
 
     const turns = calls[0]?.turns ?? [];
-    expect(turns.at(-1)).toEqual({ role: "user", content: "second question" });
+    expect(turns.at(-1)).toEqual({
+      role: "user",
+      content: `second question
+
+${EDIT_REMINDER}`,
+    });
     expect(turns.slice(-3, -1)).toEqual([
       { role: "user", content: "first question" },
       { role: "assistant", content: "first answer" },
