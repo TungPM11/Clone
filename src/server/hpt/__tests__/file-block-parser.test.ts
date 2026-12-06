@@ -264,4 +264,70 @@ describe("createFileBlockParser", () => {
       expect(coalesce(run([reply.slice(0, i), reply.slice(i)]))).toEqual(whole);
     }
   });
+
+  it("aborts an endless header line after a bounded amount of input", () => {
+    const parser = createFileBlockParser();
+    const events: ParserEvent[] = [...parser.push("```tsx\n// file: ")];
+    let fed = 0;
+    while (fed < 100_000 && !events.some((e) => e.type === "file-abort")) {
+      events.push(...parser.push("xxxxxxxxxx"));
+      fed += 10;
+    }
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "file-abort",
+      reason: "invalid-path",
+    });
+    expect(fed).toBeLessThanOrEqual(2 * MAX_PATH_LENGTH + 10);
+    // The rest of that block is discarded; parsing resumes after its closer.
+    const rest = [...parser.push("yyyy\nmore\n```\nafter\n"), ...parser.end()];
+    expect(rest).toEqual([{ type: "text", text: "after\n" }]);
+  });
+
+  describe("indented fences", () => {
+    const indented = "```tsx\n// file: a.ts\nA\n  ```\ntail\n";
+    const two =
+      "```tsx\n// file: a.ts\nA\n   ```\n```tsx\n// file: b.ts\nB\n```\n";
+
+    it("closes a file with a fence indented by up to three spaces", () => {
+      expect(coalesce(run([indented]))).toEqual([
+        { type: "file-start", path: "a.ts" },
+        { type: "file-chunk", path: "a.ts", text: "A\n" },
+        { type: "file-end", path: "a.ts", content: "A\n" },
+        { type: "text", text: "tail\n" },
+      ]);
+    });
+
+    it("an indented closer does not swallow the next block", () => {
+      const ends = coalesce(run([two])).filter((e) => e.type === "file-end");
+      expect(ends).toEqual([
+        { type: "file-end", path: "a.ts", content: "A\n" },
+        { type: "file-end", path: "b.ts", content: "B\n" },
+      ]);
+    });
+
+    it("accepts an indented opening fence", () => {
+      const events = coalesce(run(["  ```tsx\n// file: a.ts\nA\n```\n"]));
+      expect(events.at(-1)).toEqual({
+        type: "file-end",
+        path: "a.ts",
+        content: "A\n",
+      });
+    });
+
+    it("four spaces is content, not a closing fence", () => {
+      const events = coalesce(run(["```tsx\n// file: a.ts\n    ```\n```\n"]));
+      expect(events.at(-1)).toEqual({
+        type: "file-end",
+        path: "a.ts",
+        content: "    ```\n",
+      });
+    });
+
+    it("char-by-char equals one chunk for indented fences", () => {
+      for (const input of [indented, two, `${two}  \`\`\``]) {
+        expect(coalesce(run([...input]))).toEqual(coalesce(run([input])));
+      }
+    });
+  });
 });

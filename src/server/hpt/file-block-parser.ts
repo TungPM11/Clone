@@ -36,9 +36,21 @@ const FENCE = "```";
 const HEADER_PREFIX = "// file:";
 const MAX_HELD_LINE = 100;
 
-const OPENER_LINE = /^```[^`\r\n]*\r?\n$/;
-const CLOSER_LINE = /^```[ \t]*\r?\n$/;
-const CLOSER_PARTIAL = /^```[ \t\r]*$/;
+// CommonMark allows up to three spaces of indentation before a fence.
+const OPENER_LINE = /^ {0,3}```[^`\r\n]*\r?\n$/;
+const CLOSER_LINE = /^ {0,3}```[ \t]*\r?\n$/;
+const CLOSER_PARTIAL = /^ {0,3}```[ \t\r]*$/;
+const MAX_HEADER_LINE = HEADER_PREFIX.length + 2 * MAX_PATH_LENGTH;
+
+// Incomplete line that is still a prefix of an (indented) fence line.
+const fencePrefix = (p: string): boolean => {
+  const rest = p.replace(/^ {0,3}/, "");
+  return !rest.startsWith(" ") && FENCE.startsWith(rest);
+};
+const openerPrefix = (p: string): boolean => {
+  const rest = p.replace(/^ {0,3}/, "");
+  return rest.startsWith(FENCE) && !rest.includes("`", 3);
+};
 const HEADER_LINE = /^\/\/ file:[ \t]*(.*?)[ \t\r]*\n$/;
 
 type State = "text" | "header" | "file" | "skip";
@@ -117,18 +129,18 @@ export function createFileBlockParser(): {
 
   // Can `p` (an incomplete line) still become a line we need to act on?
   const canStillMatch = (p: string): boolean => {
-    if (p.length > MAX_HELD_LINE && state !== "header") {
+    if (p.length > (state === "header" ? MAX_HEADER_LINE : MAX_HELD_LINE)) {
       return false;
     }
     switch (state) {
       case "text":
         return plainFence
-          ? FENCE.startsWith(p) || CLOSER_PARTIAL.test(p)
-          : FENCE.startsWith(p) || (p.startsWith(FENCE) && !p.includes("`", 3));
+          ? fencePrefix(p) || CLOSER_PARTIAL.test(p)
+          : fencePrefix(p) || openerPrefix(p);
       case "header":
         return HEADER_PREFIX.startsWith(p) || p.startsWith(HEADER_PREFIX);
       default:
-        return FENCE.startsWith(p) || CLOSER_PARTIAL.test(p);
+        return fencePrefix(p) || CLOSER_PARTIAL.test(p);
     }
   };
 
@@ -230,10 +242,7 @@ export function createFileBlockParser(): {
   const flushPartial = () => {
     if (state === "header") {
       if (pending.startsWith(HEADER_PREFIX)) {
-        // Absurdly long header line: it can only be an invalid path.
-        if (pending.length <= 2 * MAX_PATH_LENGTH) {
-          return;
-        }
+        // Header line past MAX_HEADER_LINE with no newline: invalid path.
         out.push({
           type: "file-abort",
           path: pending.slice(HEADER_PREFIX.length).trim(),
@@ -285,7 +294,7 @@ export function createFileBlockParser(): {
     } else if (state === "header") {
       emitText(fenceLine + pending);
     } else if (state === "file") {
-      if (CLOSER_PARTIAL.test(pending) && pending.startsWith(FENCE)) {
+      if (CLOSER_PARTIAL.test(pending)) {
         out.push({ type: "file-end", path, content });
       } else {
         out.push({ type: "file-abort", path, reason: "unclosed" });
