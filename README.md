@@ -78,6 +78,7 @@ Open [http://localhost:3000](http://localhost:3000), create an account and descr
 | `MODEL_NAME` | Optional | Model to use (default `qwen2.5-coder:7b`; `qwen2.5-coder:3b` is faster on small GPUs) |
 | `MODEL_API_KEY` | Optional | Bearer token, only for servers that require one |
 | `MODEL_IDLE_TIMEOUT_MS` | Optional | Cancel a reply when the model sends nothing for this long, including while it loads (default `180000`) |
+| `MODEL_CONTEXT_CHARS` | Optional | Characters of files, history and message sent with each prompt, besides the system prompt (default `6000`, sized for Ollama's default 4096-token context; see [Limits](#limits)) |
 | `HPT_DATA_DIR` | Optional | Where preview builds are written (default `.hpt-data`) |
 | `PREVIEW_ORIGIN` | Production | A **different site** that points at the same server, e.g. `https://preview-myapp.com`. Generated apps run there so they can't touch your app's cookies |
 | `APP_ORIGIN` | Optional | Public URL of the app when it runs behind a proxy |
@@ -104,7 +105,8 @@ flowchart LR
 ## Limits
 
 - Generated apps are a single-page React + TypeScript app styled with Tailwind; imports are limited to `react`, `react-dom`, `lucide-react` and `clsx`, with no `npm install` and no network access at build or run time (no external images or APIs).
-- Up to 40 files per project, 200 KB per file; the model sees up to about 24 000 characters of existing files.
+- Up to 40 files per project, 200 KB per file.
+- **Prompt budget.** Ollama runs models with a 4096-token context window by default, and it must hold the system prompt, the project files, recent messages and the reply. HPT therefore sends at most `MODEL_CONTEXT_CHARS` characters besides the system prompt (default 6 000, about 2 000 tokens, leaving about 1 500 tokens for the reply). When a project is larger, the contents of its largest files are left out (all paths are still listed) and the model is asked to write every file it changes in full; edits to a file it cannot see are less reliable. To give it more, raise both: `OLLAMA_CONTEXT_LENGTH=8192` with `MODEL_CONTEXT_CHARS=16000`, or `16384` with `40000` (more memory, slower).
 - A small local model is slow (a few tokens per second on a 4 GB laptop GPU: several minutes per page) and makes mistakes; the preview shows the build log when its code does not compile.
 - The model reads text only: image attachments are ignored.
 - Builds and running replies live in the server process: a restart rebuilds previews on demand and marks interrupted replies as stopped.

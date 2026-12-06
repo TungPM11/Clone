@@ -2,6 +2,11 @@ import "server-only";
 
 import { API_ERROR_CODES } from "@/lib/api-error-codes";
 import { HttpError } from "@/server/http/errors";
+import {
+  DEFAULT_CONTEXT_CHARS,
+  MAX_CONTEXT_CHARS,
+  MIN_CONTEXT_CHARS,
+} from "./limits";
 
 export const DEFAULT_MODEL_BASE_URL = "http://localhost:11434/v1";
 export const DEFAULT_MODEL_NAME = "qwen2.5-coder:7b";
@@ -63,6 +68,35 @@ export function getModelIdleTimeoutMs(
 ): number {
   const value = Number(clean(env.MODEL_IDLE_TIMEOUT_MS));
   return Number.isFinite(value) && value > 0 ? value : DEFAULT_IDLE_TIMEOUT_MS;
+}
+
+let warnedContextChars = false;
+
+/**
+ * `MODEL_CONTEXT_CHARS`: the prompt budget (see `DEFAULT_CONTEXT_CHARS`). An
+ * integer between MIN_ and MAX_CONTEXT_CHARS; anything else falls back to the
+ * default (logged once per process). Empty means unset.
+ */
+export function getContextChars(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = clean(env.MODEL_CONTEXT_CHARS);
+  if (raw === undefined) {
+    return DEFAULT_CONTEXT_CHARS;
+  }
+  const value = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+  if (value >= MIN_CONTEXT_CHARS && value <= MAX_CONTEXT_CHARS) {
+    return value;
+  }
+  if (!warnedContextChars) {
+    warnedContextChars = true;
+    console.warn(
+      `Ignoring MODEL_CONTEXT_CHARS="${raw}": expected an integer from ${MIN_CONTEXT_CHARS} to ${MAX_CONTEXT_CHARS}. Using ${DEFAULT_CONTEXT_CHARS}.`,
+    );
+  }
+  return DEFAULT_CONTEXT_CHARS;
+}
+
+export function resetContextCharsWarningForTests(): void {
+  warnedContextChars = false;
 }
 
 function isDefaultLocalUrl(baseUrl: string): boolean {

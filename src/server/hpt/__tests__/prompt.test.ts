@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFileBlockParser } from "../file-block-parser";
-import { MAX_CONTEXT_CHARS, SANDBOX_PACKAGES } from "../limits";
+import { DEFAULT_CONTEXT_CHARS, SANDBOX_PACKAGES } from "../limits";
 import { buildTurns, EDIT_REMINDER, SYSTEM_PROMPT } from "../prompt";
 
 const nonSystemChars = (turns: { role: string; content: string }[]) =>
@@ -47,8 +47,8 @@ ${EDIT_REMINDER}`,
     });
   });
 
-  it("when files exceed MAX_CONTEXT_CHARS the largest files are omitted from content but all paths are still listed", () => {
-    const big = "x".repeat(MAX_CONTEXT_CHARS);
+  it("when files exceed DEFAULT_CONTEXT_CHARS the largest files are omitted from content but all paths are still listed", () => {
+    const big = "x".repeat(DEFAULT_CONTEXT_CHARS);
     const turns = buildTurns({
       history: [],
       files: [
@@ -62,7 +62,7 @@ ${EDIT_REMINDER}`,
     expect(all).not.toContain(big);
     expect(all).toContain("src/big.ts");
     expect(all).toMatch(/omitted|not shown/i);
-    expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(DEFAULT_CONTEXT_CHARS);
   });
 
   it("history keeps only the last 6 messages", () => {
@@ -83,7 +83,7 @@ ${EDIT_REMINDER}`,
     ]);
   });
 
-  it("total character count never exceeds MAX_CONTEXT_CHARS plus system prompt length", () => {
+  it("total character count never exceeds DEFAULT_CONTEXT_CHARS plus system prompt length", () => {
     const history = Array.from({ length: 6 }, (_, i) => ({
       role: (i % 2 === 0 ? "user" : "assistant") as "user" | "assistant",
       content: "h".repeat(6000),
@@ -97,14 +97,16 @@ ${EDIT_REMINDER}`,
       userMessage: "u".repeat(3000),
     });
     const total = turns.reduce((s, t) => s + t.content.length, 0);
-    expect(total).toBeLessThanOrEqual(MAX_CONTEXT_CHARS + SYSTEM_PROMPT.length);
+    expect(total).toBeLessThanOrEqual(
+      DEFAULT_CONTEXT_CHARS + SYSTEM_PROMPT.length,
+    );
     expect(turns.at(-1)?.content).toBe(`${"u".repeat(3000)}
 
 ${EDIT_REMINDER}`);
   });
 
   it("keeps an oversized user message but drops history and file contents", () => {
-    const msg = "m".repeat(MAX_CONTEXT_CHARS + 500);
+    const msg = "m".repeat(DEFAULT_CONTEXT_CHARS + 500);
     const turns = buildTurns({
       history: [{ role: "user", content: "old" }],
       files: [{ path: "src/App.tsx", content: "secret-content" }],
@@ -129,7 +131,7 @@ ${EDIT_REMINDER}`);
     const contents = turns.map((t) => t.content);
     expect(contents).toContain("recent");
     expect(contents).not.toContain("o".repeat(5000));
-    expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(DEFAULT_CONTEXT_CHARS);
   });
   // Manual run: on a follow-up ("change the heading ...") qwen2.5-coder:7b
   // answered "Done, I changed the heading" with no file block, imitating its
@@ -148,7 +150,38 @@ ${EDIT_REMINDER}`);
     expect(last?.content.startsWith("change the heading")).toBe(true);
     expect(last?.content).toContain(EDIT_REMINDER);
     expect(EDIT_REMINDER).toContain("// file:");
-    expect(nonSystemChars(turns)).toBeLessThanOrEqual(MAX_CONTEXT_CHARS);
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(DEFAULT_CONTEXT_CHARS);
+  });
+  it("uses the budget it is given: with a tiny budget file contents are omitted, every path is listed and the user message is kept", () => {
+    const files = [
+      { path: "src/App.tsx", content: "A".repeat(1500) },
+      { path: "src/components/Hero.tsx", content: "H".repeat(800) },
+    ];
+    const turns = buildTurns({
+      history: [
+        { role: "user", content: "make a page" },
+        { role: "assistant", content: "I made a page." },
+      ],
+      files,
+      userMessage: "change the heading",
+      budget: 1000,
+    });
+    const all = turns.map((t) => t.content).join("\n");
+    expect(all).not.toContain("A".repeat(1500));
+    expect(all).not.toContain("H".repeat(800));
+    expect(all).toContain("src/App.tsx");
+    expect(all).toContain("src/components/Hero.tsx");
+    expect(all).toMatch(/omitted/i);
+    expect(turns.at(-1)?.content.startsWith("change the heading")).toBe(true);
+    expect(nonSystemChars(turns)).toBeLessThanOrEqual(1000);
+
+    const roomy = buildTurns({
+      history: [],
+      files,
+      userMessage: "change the heading",
+      budget: 40_000,
+    });
+    expect(roomy.map((t) => t.content).join("\n")).toContain("A".repeat(1500));
   });
 });
 

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { API_ERROR_CODES } from "@/lib/api-error-codes";
 import { HttpError } from "@/server/http/errors";
 import {
@@ -6,11 +6,18 @@ import {
   startFakeModelServer,
 } from "@/test/fake-model-server";
 import {
+  DEFAULT_CONTEXT_CHARS,
+  MAX_CONTEXT_CHARS,
+  MIN_CONTEXT_CHARS,
+} from "../limits";
+import {
   type ChatTurn,
   checkModel,
+  getContextChars,
   getModelConfig,
   getModelIdleTimeoutMs,
   type ModelConfig,
+  resetContextCharsWarningForTests,
   streamModel,
 } from "../model";
 
@@ -367,5 +374,53 @@ describe("streamModel response headers wait", () => {
       srv.closeAllConnections();
       await new Promise((r) => srv.close(r));
     }
+  });
+});
+
+describe("getContextChars (MODEL_CONTEXT_CHARS)", () => {
+  it("defaults to the budget sized for Ollama's 4096-token context", () => {
+    expect(getContextChars(env({}))).toBe(DEFAULT_CONTEXT_CHARS);
+    expect(DEFAULT_CONTEXT_CHARS).toBe(6000);
+  });
+
+  it("reads a positive integer, trimmed", () => {
+    expect(getContextChars(env({ MODEL_CONTEXT_CHARS: " 16000 " }))).toBe(
+      16_000,
+    );
+  });
+
+  it("treats an empty value as unset without logging", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(getContextChars(env({ MODEL_CONTEXT_CHARS: "  " }))).toBe(
+      DEFAULT_CONTEXT_CHARS,
+    );
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("falls back to the default on invalid or out-of-range values and logs once", () => {
+    resetContextCharsWarningForTests();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const value of [
+      "abc",
+      "12.5",
+      "-5",
+      "0",
+      String(MIN_CONTEXT_CHARS - 1),
+      String(MAX_CONTEXT_CHARS + 1),
+    ]) {
+      expect(getContextChars(env({ MODEL_CONTEXT_CHARS: value }))).toBe(
+        DEFAULT_CONTEXT_CHARS,
+      );
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("MODEL_CONTEXT_CHARS");
+    expect(
+      getContextChars(env({ MODEL_CONTEXT_CHARS: String(MIN_CONTEXT_CHARS) })),
+    ).toBe(MIN_CONTEXT_CHARS);
+    expect(
+      getContextChars(env({ MODEL_CONTEXT_CHARS: String(MAX_CONTEXT_CHARS) })),
+    ).toBe(MAX_CONTEXT_CHARS);
+    warn.mockRestore();
   });
 });

@@ -15,7 +15,7 @@ import type { HptMessageStatus } from "@/server/db/schema";
 import { HttpError } from "@/server/http/errors";
 import { createFileBlockParser, type ParserEvent } from "./file-block-parser";
 import { acquireGeneration } from "./generation-registry";
-import { type ChatTurn, streamModel } from "./model";
+import { type ChatTurn, getContextChars, streamModel } from "./model";
 import { buildTurns, MAX_HISTORY_MESSAGES } from "./prompt";
 import { type HptStreamEvent, partsDelta } from "./stream-encoder";
 
@@ -338,6 +338,7 @@ async function prepareTurns(
     history,
     files: files.map((f) => ({ path: f.path, content: f.content })),
     userMessage: message,
+    budget: getContextChars(),
   });
   return { turns, known: new Set(files.map((f) => f.path)) };
 }

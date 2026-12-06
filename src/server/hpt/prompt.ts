@@ -1,4 +1,4 @@
-import { MAX_CONTEXT_CHARS, SANDBOX_PACKAGES } from "./limits";
+import { DEFAULT_CONTEXT_CHARS, SANDBOX_PACKAGES } from "./limits";
 import type { ChatTurn } from "./model";
 
 export const MAX_HISTORY_MESSAGES = 6;
@@ -84,6 +84,28 @@ function renderContext(
   return { role: "user", content: parts.join("\n\n") };
 }
 
+/** The files context turn plus ACK within `room` chars (smallest files shown first); [] if even the path list does not fit. */
+function contextTurns(files: ProjectFile[], room: number): ChatTurn[] {
+  if (files.length === 0) {
+    return [];
+  }
+  const fits = (shown: Set<ProjectFile>) =>
+    renderContext(files, shown).content.length + ACK.content.length <= room;
+  const shown = new Set<ProjectFile>();
+  if (!fits(shown)) {
+    return [];
+  }
+  const bySize = [...files].sort((a, b) => a.content.length - b.content.length);
+  for (const file of bySize) {
+    shown.add(file);
+    if (!fits(shown)) {
+      shown.delete(file);
+      break;
+    }
+  }
+  return [renderContext(files, shown), ACK];
+}
+
 /**
  * Builds the chat turns sent to the model.
  *
@@ -91,7 +113,8 @@ function renderContext(
  * acknowledgment], last 6 history messages, new user message.
  *
  * Budget: the characters of all non-system turns (context turn, acknowledgment,
- * history, user message; `content.length`) never exceed MAX_CONTEXT_CHARS,
+ * history, user message; `content.length`) never exceed `budget` (default
+ * DEFAULT_CONTEXT_CHARS; the orchestrator passes `MODEL_CONTEXT_CHARS`),
  * unless the user message alone is larger, in which case only system + user
  * message are returned. Priority: user message, then file context (largest
  * files omitted first; all paths stay listed), then history (oldest dropped
@@ -102,6 +125,7 @@ export function buildTurns(input: {
   history: Message[];
   files: ProjectFile[];
   userMessage: string;
+  budget?: number;
 }): ChatTurn[] {
   const system: ChatTurn = { role: "system", content: SYSTEM_PROMPT };
   const plain: ChatTurn = { role: "user", content: input.userMessage };
@@ -109,32 +133,14 @@ export function buildTurns(input: {
     input.files.length > 0
       ? { role: "user", content: `${input.userMessage}\n\n${EDIT_REMINDER}` }
       : plain;
-  let remaining = MAX_CONTEXT_CHARS - user.content.length;
+  let remaining = (input.budget ?? DEFAULT_CONTEXT_CHARS) - user.content.length;
   if (remaining <= 0) {
     return [system, plain];
   }
 
-  const context: ChatTurn[] = [];
-  if (input.files.length > 0) {
-    const fits = (shown: Set<ProjectFile>) =>
-      renderContext(input.files, shown).content.length + ACK.content.length <=
-      remaining;
-    const shown = new Set<ProjectFile>();
-    if (fits(shown)) {
-      const bySize = [...input.files].sort(
-        (a, b) => a.content.length - b.content.length,
-      );
-      for (const file of bySize) {
-        shown.add(file);
-        if (!fits(shown)) {
-          shown.delete(file);
-          break;
-        }
-      }
-      const turn = renderContext(input.files, shown);
-      context.push(turn, ACK);
-      remaining -= turn.content.length + ACK.content.length;
-    }
+  const context = contextTurns(input.files, remaining);
+  for (const turn of context) {
+    remaining -= turn.content.length;
   }
 
   const kept: ChatTurn[] = [];

@@ -45,6 +45,7 @@ The defaults need no configuration. To change them, set these in `.env.local`:
 | `MODEL_NAME` | `qwen2.5-coder:7b` | Model id as the server lists it |
 | `MODEL_API_KEY` | unset | Bearer token, only for servers that require one |
 | `MODEL_IDLE_TIMEOUT_MS` | `180000` | Cancel a reply when the model sends nothing for this long (covers loading the model and every gap between tokens) |
+| `MODEL_CONTEXT_CHARS` | `6000` | Characters of files, history and message per prompt besides the system prompt; sized for Ollama's default 4096-token window (see Troubleshooting) |
 
 Restart `pnpm dev` after changing `.env.local`.
 
@@ -107,12 +108,25 @@ Close other GPU-heavy apps, use the 3B model, or point `MODEL_BASE_URL` at a
 faster server. You can leave the chat page: the reply keeps generating on the
 server and the page picks it up again when you come back.
 
-**Follow-ups ignore parts of a long project.** Ollama runs models with a
-4 096-token context by default (`ollama ps` shows it). HPT sends up to about
-24 000 characters of existing files, which can exceed that; Ollama then drops
-the start of the prompt without an error. Raise it for the Ollama server,
-for example `setx OLLAMA_CONTEXT_LENGTH 8192` on Windows (then restart
-Ollama), at the cost of more memory.
+**Follow-ups on a larger project miss file contents.** Ollama runs models
+with a 4 096-token context window by default (`ollama ps` shows it), shared by
+the prompt and the reply. When a prompt does not fit, Ollama may truncate it
+and the reply quality drops, without an error. HPT avoids that with a budget:
+besides the system prompt it sends at most `MODEL_CONTEXT_CHARS` characters
+(default 6 000, about 2 000 tokens, leaving about 1 500 tokens for the reply).
+In a project larger than that, the contents of the largest files are left out
+(their paths stay listed) and the model is asked to rewrite whole files, so
+edits to those files are less reliable. To send more, raise Ollama's window
+and the budget together, then restart both Ollama and `pnpm dev`:
+
+| `OLLAMA_CONTEXT_LENGTH` | `MODEL_CONTEXT_CHARS` |
+|---|---|
+| 4096 (default) | 6000 (default) |
+| 8192 | 16000 |
+| 16384 | 40000 |
+
+On Windows: `setx OLLAMA_CONTEXT_LENGTH 8192`. A larger window needs more
+memory and is slower on a 4 GB GPU.
 
 ## Reference run
 

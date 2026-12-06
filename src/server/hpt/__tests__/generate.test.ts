@@ -603,6 +603,42 @@ ${EDIT_REMINDER}`,
     expect(clientParts(events)[0]).toMatchObject({ type: "text", text });
   });
 
+  it("keeps the request within MODEL_CONTEXT_CHARS (non-system chars) plus the system prompt", async () => {
+    vi.stubEnv("MODEL_CONTEXT_CHARS", "2000");
+    try {
+      await upsertFiles(chatId, [
+        { path: "src/App.tsx", content: "A".repeat(3000) },
+        { path: "src/components/Hero.tsx", content: "H".repeat(1200) },
+      ]);
+      const server = await startFakeModelServer(["Done."]);
+      servers.push(server);
+      await collect(
+        generateReply(
+          { chatId, message: "change the heading" },
+          {
+            streamModel: (turns, opts) =>
+              streamModel(turns, {
+                ...opts,
+                config: { baseUrl: server.baseUrl, model: "qwen2.5-coder:7b" },
+              }),
+          },
+        ),
+      );
+      const sent = (server.requests[0] as { messages: ChatTurn[] }).messages;
+      const nonSystem = sent
+        .filter((m) => m.role !== "system")
+        .reduce((sum, m) => sum + m.content.length, 0);
+      expect(nonSystem).toBeLessThanOrEqual(2000);
+      const text = sent.map((m) => m.content).join("\n");
+      expect(text).not.toContain("A".repeat(3000));
+      expect(text).toContain("src/App.tsx");
+      expect(text).toContain("src/components/Hero.tsx");
+      expect(sent.at(-1)?.content.startsWith("change the heading")).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("streams end to end through the real model client", async () => {
     const server = await startFakeModelServer(
       chunked(`Made it.\n${block("src/App.tsx", "export {}")}`, 5),
