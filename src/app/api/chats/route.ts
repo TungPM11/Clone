@@ -1,9 +1,15 @@
 import { listUserChats } from "@/server/chats/list-user-chats";
+import { assertWithinChatRateLimit } from "@/server/chats/rate-limit";
 import { authorizeUserRoute } from "@/server/chats/route-auth";
+import { createChatBodySchema } from "@/server/chats/schemas";
+import { createChat } from "@/server/db/queries/hpt-store";
+import { assertModelAvailable, streamReply } from "@/server/hpt/reply-stream";
 import { HttpError } from "@/server/http/errors";
-import { notAvailable } from "@/server/http/not-available";
-import { requireUserId } from "@/server/http/request";
+import { parseJsonBody, requireUserId } from "@/server/http/request";
 import { handleRoute } from "@/server/http/route";
+
+// Local models are slow: a reply may stream for minutes.
+export const maxDuration = 300;
 
 export const GET = handleRoute(
   "Chats list error",
@@ -22,12 +28,22 @@ export const GET = handleRoute(
   },
 );
 
-// Replaced by the local-model generation route in a later task.
+// `attachments` and `modelConfiguration` are accepted but ignored: the local
+// model is text-only and configured on the server.
 export const POST = handleRoute(
   "Create chat error",
   "Failed to start the chat",
   async (request: Request) => {
-    await authorizeUserRoute(request);
-    return notAvailable();
+    const { userId } = await authorizeUserRoute(request);
+    const { message } = await parseJsonBody(request, createChatBodySchema);
+    await assertWithinChatRateLimit(userId);
+    // Before creating anything: a down model must not leave an empty chat.
+    await assertModelAvailable();
+
+    const chat = await createChat(userId);
+    return streamReply(
+      { chatId: chat.id, message, newChat: true },
+      request.signal,
+    );
   },
 );

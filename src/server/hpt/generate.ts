@@ -463,8 +463,9 @@ export async function* generateReply(
     notifyFilesChanged();
     handle.release();
     // The outcome is decided, so aborting now cannot change the status. Do it
-    // before the last yields: encodeEventStream stops pulling after an error
-    // event without calling return(), so `finally` may never run.
+    // before the last yields: a consumer may stop pulling after an error event
+    // without calling return() (encodeEventStream does call it, best effort),
+    // so `finally` may run late or never.
     handle.abort();
     unlink();
 

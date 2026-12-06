@@ -1,6 +1,8 @@
 import type { Message } from "v0";
 import { readV0Stream, V0StreamError } from "v0";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { API_ERROR_CODES } from "@/lib/api-error-codes";
+import { HttpError } from "@/server/http/errors";
 import {
   encodeEventStream,
   type HptStreamEvent,
@@ -104,5 +106,96 @@ describe("encodeEventStream", () => {
     controller.abort();
     const next = await reader?.read();
     expect(next?.done).toBe(true);
+  });
+
+  it("calls return() on the upstream iterator after an error frame so its finally runs", async () => {
+    let finalized = false;
+    async function* failing() {
+      try {
+        yield {
+          object: "error",
+          id: "m1",
+          message: "down",
+        } as unknown as HptStreamEvent;
+        yield {
+          object: "chat.title",
+          id: "c",
+          delta: "never",
+        } as unknown as HptStreamEvent;
+      } finally {
+        finalized = true;
+      }
+    }
+    const result = readV0Stream(encodeEventStream(failing()));
+    await expect(result.final).rejects.toBeInstanceOf(V0StreamError);
+    await vi.waitFor(() => expect(finalized).toBe(true));
+  });
+
+  it("ignores events with an unknown object instead of failing the stream", async () => {
+    const events = [
+      { object: "chat.title", id: "c", delta: "Title" },
+      { object: "something.new", id: "c", payload: 1 },
+      {
+        object: "message.parts.chunk",
+        id: "m1",
+        delta: partsDelta([], [{ type: "text", text: "hi" }] as Parts),
+      },
+    ] as unknown as HptStreamEvent[];
+    const final = await readV0Stream(encodeEventStream(gen(events))).final;
+    expect(final.title).toBe("Title");
+    expect(final.parts).toEqual([{ type: "text", text: "hi" }]);
+  });
+
+  it("a message snapshot without parts keeps the prior parts", async () => {
+    const parts = [{ type: "text", text: "kept" }] as Parts;
+    const events = [
+      {
+        object: "message.parts.chunk",
+        id: "m1",
+        delta: partsDelta([], parts),
+      },
+      { object: "message", id: "m1", chatId: "c", role: "assistant" },
+    ] as unknown as HptStreamEvent[];
+    const final = await readV0Stream(encodeEventStream(gen(events))).final;
+    expect(final.parts).toEqual(parts);
+  });
+
+  it("maps unknown thrown errors to a generic message and keeps HttpError codes", async () => {
+    const errors = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    async function* throwing(error: Error) {
+      yield {
+        object: "chat.title",
+        id: "c",
+        delta: "t",
+      } as unknown as HptStreamEvent;
+      throw error;
+    }
+    const raw = Object.assign(new Error('relation "secret_xyz" missing'), {
+      code: "42P01",
+    });
+    const rawError = await readV0Stream(
+      encodeEventStream(throwing(raw)),
+    ).final.catch((e: unknown) => e);
+    expect(rawError).toBeInstanceOf(V0StreamError);
+    expect((rawError as V0StreamError).message).toBe(
+      "The reply could not be generated.",
+    );
+    expect((rawError as V0StreamError).code).toBeUndefined();
+    expect(errors).toHaveBeenCalled();
+    errors.mockRestore();
+
+    const known = await readV0Stream(
+      encodeEventStream(
+        throwing(
+          new HttpError(503, "model down", API_ERROR_CODES.modelUnavailable),
+        ),
+      ),
+    ).final.catch((e: unknown) => e);
+    expect((known as V0StreamError).message).toBe("model down");
+    expect((known as V0StreamError).code).toBe(
+      API_ERROR_CODES.modelUnavailable,
+    );
   });
 });

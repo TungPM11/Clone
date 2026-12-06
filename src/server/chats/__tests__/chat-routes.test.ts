@@ -27,11 +27,7 @@ import {
   GET as getFiles,
   PATCH as patchFiles,
 } from "@/app/api/chats/[chatId]/files/route";
-import { POST as stop } from "@/app/api/chats/[chatId]/messages/[messageId]/stop/route";
-import {
-  GET as getMessages,
-  POST as postMessage,
-} from "@/app/api/chats/[chatId]/messages/route";
+import { GET as getMessages } from "@/app/api/chats/[chatId]/messages/route";
 import { GET as getPreviewUrl } from "@/app/api/chats/[chatId]/preview-url/route";
 import { POST as restore } from "@/app/api/chats/[chatId]/restore/route";
 import {
@@ -40,7 +36,7 @@ import {
   PATCH as patchChat,
 } from "@/app/api/chats/[chatId]/route";
 import { POST as importZip } from "@/app/api/chats/import/zip/route";
-import { GET as listChats, POST as postChat } from "@/app/api/chats/route";
+import { GET as listChats } from "@/app/api/chats/route";
 import { getDb } from "@/server/db/connection";
 import {
   createChat,
@@ -53,9 +49,6 @@ import { acquireGeneration } from "@/server/hpt/generation-registry";
 import { createTestUser, resetDb } from "@/test/db";
 
 const ctx = (chatId: string) => ({ params: Promise.resolve({ chatId }) });
-const stopCtx = (chatId: string) => ({
-  params: Promise.resolve({ chatId, messageId: "m" }),
-});
 const json = (method: string, body: unknown) =>
   new Request("http://localhost/api/x", {
     method,
@@ -390,21 +383,11 @@ describe("preview-url", () => {
 });
 
 describe("501 stubs", () => {
-  it("POST /api/chats", async () => {
-    const res = await postChat(json("POST", { message: "hi" }));
+  it("POST restore, import", async () => {
+    const chat = await createChat(userId);
+    const res = await restore(json("POST", { messageId: "m" }), ctx(chat.id));
     expect(res.status).toBe(501);
     expect((await res.json()).message).toBe("Not available in HPT yet");
-  });
-
-  it("POST messages, restore, stop, import", async () => {
-    const chat = await createChat(userId);
-    expect(
-      (await postMessage(json("POST", { message: "hi" }), ctx(chat.id))).status,
-    ).toBe(501);
-    expect(
-      (await restore(json("POST", { messageId: "m" }), ctx(chat.id))).status,
-    ).toBe(501);
-    expect((await stop(json("POST", {}), stopCtx(chat.id))).status).toBe(501);
     expect((await importZip(json("POST", { url: "data:x" }))).status).toBe(501);
   });
 

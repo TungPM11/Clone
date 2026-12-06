@@ -1,13 +1,16 @@
 import { isChatUuid } from "@/server/chats/ownership";
 import { authorizeChatRoute } from "@/server/chats/route-auth";
+import { sendMessageBodySchema } from "@/server/chats/schemas";
 import { listMessages } from "@/server/db/queries/hpt-store";
+import { assertModelAvailable, streamReply } from "@/server/hpt/reply-stream";
 import { badRequestError } from "@/server/http/errors";
-import { notAvailable } from "@/server/http/not-available";
+import { parseJsonBody } from "@/server/http/request";
 import { handleRoute } from "@/server/http/route";
 
 type Context = RouteContext<"/api/chats/[chatId]/messages">;
 
-export const maxDuration = 60;
+// Local models are slow: a reply may stream for minutes.
+export const maxDuration = 300;
 
 const INVALID_CURSOR = "Invalid cursor";
 
@@ -52,12 +55,16 @@ export const GET = handleRoute(
   },
 );
 
-// Replaced by the local-model generation route in a later task.
+// `attachments` and `modelConfiguration` are accepted but ignored: the local
+// model is text-only and configured on the server.
 export const POST = handleRoute(
   "Send message error",
   "Failed to send the message",
   async (request: Request, { params }: Context) => {
-    await authorizeChatRoute(request, params);
-    return notAvailable();
+    const { chatId } = await authorizeChatRoute(request, params);
+    const { message } = await parseJsonBody(request, sendMessageBodySchema);
+    await assertModelAvailable();
+
+    return streamReply({ chatId, message }, request.signal);
   },
 );

@@ -37,6 +37,7 @@
 
 import { create } from "jsondiffpatch";
 import type { Message, V0StreamEvent } from "v0";
+import { HttpError } from "@/server/http/errors";
 
 export type HptStreamEvent = V0StreamEvent;
 
@@ -77,7 +78,11 @@ class StreamFailure extends Error {
   }
 }
 
-function reduce(prev: Snapshot | undefined, event: HptStreamEvent): Snapshot {
+/** The next snapshot; undefined for an event kind it does not know (skipped). */
+function reduce(
+  prev: Snapshot | undefined,
+  event: HptStreamEvent,
+): Snapshot | undefined {
   const loose = event as unknown as LooseEvent;
   const base: Snapshot = prev
     ? { ...prev, event }
@@ -93,50 +98,75 @@ function reduce(prev: Snapshot | undefined, event: HptStreamEvent): Snapshot {
         chat: base.chat ? { ...base.chat, title } : base.chat,
       };
     }
-    case "message": {
-      const message = withoutObject(loose);
-      return {
-        ...base,
-        message,
-        parts: message.parts as Message["parts"],
-        usage: message.usage as Message["usage"],
-      };
-    }
-    case "message.parts.chunk": {
-      const parts = differ.patch(
-        differ.clone(base.parts) as Message["parts"],
-        loose.delta as never,
-      ) as Message["parts"];
-      return {
-        ...base,
-        parts,
-        message: base.message ? { ...base.message, parts } : base.message,
-      };
-    }
-    case "message.usage": {
-      const usage = loose.usage as Message["usage"];
-      return {
-        ...base,
-        usage,
-        message: base.message ? { ...base.message, usage } : base.message,
-      };
-    }
+    case "message":
+      return withMessage(base, withoutObject(loose));
+    case "message.parts.chunk":
+      return withMessageField(base, {
+        parts: differ.patch(
+          differ.clone(base.parts) as Message["parts"],
+          loose.delta as never,
+        ) as Message["parts"],
+      });
+    case "message.usage":
+      return withMessageField(base, {
+        usage: loose.usage as Message["usage"],
+      });
+    case "error":
+      throw toStreamFailure(loose);
     default:
-      throw new StreamFailure(
-        typeof loose.message === "string" ? loose.message : "stream failed",
-        typeof loose.code === "string" ? loose.code : undefined,
-        typeof loose.id === "string" ? loose.id : undefined,
-      );
+      // An event kind this encoder does not know must not end the stream.
+      return undefined;
   }
 }
 
-function failurePayload(error: unknown) {
-  const failure = error as Partial<StreamFailure> | undefined;
+/** A message snapshot without parts/usage keeps what was streamed so far. */
+function withMessage(
+  base: Snapshot,
+  message: Record<string, unknown>,
+): Snapshot {
+  const parts = (message.parts as Message["parts"]) ?? base.parts;
+  const usage = (message.usage as Message["usage"]) ?? base.usage;
+  return { ...base, message: { ...message, parts }, parts, usage };
+}
+
+/** Sets parts or usage, mirrored into the message snapshot if there is one. */
+function withMessageField(
+  base: Snapshot,
+  field: Pick<Snapshot, "parts"> | Pick<Snapshot, "usage">,
+): Snapshot {
   return {
-    message: error instanceof Error ? error.message : "stream failed",
-    code: failure?.code,
-    id: failure?.id,
+    ...base,
+    ...field,
+    message: base.message ? { ...base.message, ...field } : base.message,
   };
+}
+
+function toStreamFailure(event: LooseEvent): StreamFailure {
+  const text = (value: unknown) =>
+    typeof value === "string" ? value : undefined;
+  return new StreamFailure(
+    text(event.message) ?? "stream failed",
+    text(event.code),
+    text(event.id),
+  );
+}
+
+export const GENERIC_STREAM_ERROR = "The reply could not be generated.";
+
+/**
+ * `error` events (already user-facing) and HttpErrors keep their message and
+ * code. Anything else (database driver errors, bugs) is logged and replaced by
+ * a generic message so internals never reach the client.
+ */
+function failurePayload(error: unknown) {
+  if (error instanceof StreamFailure) {
+    return { message: error.message, code: error.code, id: error.id };
+  }
+  if (error instanceof HttpError) {
+    return { message: error.message, code: error.code };
+  }
+  console.error("Reply stream failed:", error);
+  return { message: GENERIC_STREAM_ERROR };
 }
 
 function frame(name: "update" | "done" | "error", data: unknown): Uint8Array {
@@ -153,6 +183,20 @@ export function encodeEventStream(
   let snapshot: Snapshot | undefined;
   let closed = false;
   let onAbort: (() => void) | undefined;
+
+  // Skips unknown events (a pull must enqueue or close); undefined at the end.
+  const nextSnapshot = async (): Promise<Snapshot | undefined> => {
+    for (;;) {
+      const next = await iterator.next();
+      if (next.done || closed) {
+        return undefined;
+      }
+      const reduced = reduce(snapshot, next.value);
+      if (reduced) {
+        return reduced;
+      }
+    }
+  };
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -195,18 +239,18 @@ export function encodeEventStream(
         controller.close();
       };
       try {
-        const next = await iterator.next();
+        const next = await nextSnapshot();
         if (closed) {
           return;
         }
-        if (next.done) {
+        if (!next) {
           if (snapshot) {
             controller.enqueue(frame("done", { ...snapshot, status: "done" }));
           }
           close();
           return;
         }
-        snapshot = reduce(snapshot, next.value);
+        snapshot = next;
         controller.enqueue(frame("update", snapshot));
       } catch (error) {
         if (closed) {
@@ -214,6 +258,9 @@ export function encodeEventStream(
         }
         controller.enqueue(frame("error", failurePayload(error)));
         close();
+        // Nothing is read after an error frame: close the source so its
+        // `finally` runs (a generator suspended at an `error` yield).
+        Promise.resolve(iterator.return?.()).catch(noop);
       }
     },
     cancel() {
