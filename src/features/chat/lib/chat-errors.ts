@@ -26,11 +26,12 @@ function readErrorCode(error: Error): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-/** The fixed hint, followed by the server's detail (it names the model). */
+/**
+ * The server's own message (it already says what went wrong: not running,
+ * model not pulled, or a timeout), or the generic hint when it sent none.
+ */
 function modelUnavailableMessage(detail: string | undefined): string {
-  return detail
-    ? `${MODEL_UNAVAILABLE_MESSAGE} ${detail}`
-    : MODEL_UNAVAILABLE_MESSAGE;
+  return detail || MODEL_UNAVAILABLE_MESSAGE;
 }
 
 export function describeChatError(error: unknown): ChatErrorInfo {

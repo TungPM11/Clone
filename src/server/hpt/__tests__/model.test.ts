@@ -133,7 +133,11 @@ describe("streamModel", () => {
       'data: {"choices":[{"delta":{"content":"after"}}]}',
       "",
     ].join("\n");
-    const s = await start({ status: 200, body });
+    const s = await start({
+      status: 200,
+      body,
+      contentType: "text/event-stream",
+    });
     expect(await collect(streamModel(turns, { config: cfg(s) }))).toEqual([
       "ok",
     ]);
@@ -211,6 +215,67 @@ describe("streamModel", () => {
     expect(err.code).toBe(API_ERROR_CODES.modelUnavailable);
     expect(err.message).toContain("500");
     expect(err.message).not.toContain("sekret");
+  });
+
+  it("an error object sent mid-stream becomes a 503 (not a finished reply)", async () => {
+    const s = await start(["Hello", { error: "model runner has crashed" }]);
+    const got: string[] = [];
+    const err = await (async () => {
+      for await (const d of streamModel(turns, { config: cfg(s) })) {
+        got.push(d);
+      }
+    })().catch((e) => e);
+    expect(got).toEqual(["Hello"]);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(err.code).toBe(API_ERROR_CODES.modelUnavailable);
+    expect(err.message).toContain("model runner has crashed");
+  });
+
+  it("reads the message of an error object of the form { message }", async () => {
+    const s = await start([{ error: { message: "out of memory" } }]);
+    const err = await collect(streamModel(turns, { config: cfg(s) })).catch(
+      (e) => e,
+    );
+    expect(err.status).toBe(503);
+    expect(err.message).toContain("out of memory");
+  });
+
+  it("a 200 answer with a JSON error body instead of a stream is a 503", async () => {
+    const s = await start({
+      status: 200,
+      body: JSON.stringify({ error: { message: "model failed to load" } }),
+    });
+    const err = await collect(streamModel(turns, { config: cfg(s) })).catch(
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(err.message).toContain("model failed to load");
+  });
+
+  it("never shows user:password from the base URL in error messages", async () => {
+    const s = await start(["a"]);
+    const url = new URL(s.baseUrl);
+    await s.close();
+    url.username = "user";
+    url.password = "hunter2";
+    const err = await collect(
+      streamModel(turns, {
+        config: { baseUrl: url.toString(), model: "m" },
+      }),
+    ).catch((e) => e);
+    expect(err.status).toBe(503);
+    expect(err.message).not.toContain("hunter2");
+    expect(err.message).not.toContain("user@");
+    expect(err.message).toContain(`http://127.0.0.1:${url.port}/v1`);
+
+    const check = await checkModel({
+      baseUrl: url.toString(),
+      model: "m",
+    });
+    expect(check.ok).toBe(false);
+    expect(check.ok ? "" : check.message).not.toContain("hunter2");
   });
 
   it("times out waiting for response headers", async () => {

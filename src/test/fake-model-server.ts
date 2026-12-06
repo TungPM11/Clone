@@ -6,7 +6,11 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 
-export type FakeModelScript = string[] | { status: number; body: string };
+/** A content delta, or an `error` object sent as an SSE data line. */
+export type FakeModelStep = string | { error: unknown };
+export type FakeModelScript =
+  | FakeModelStep[]
+  | { status: number; body: string; contentType?: string };
 
 export interface FakeModelServerOptions {
   /** Delay in ms before each content chunk is written. */
@@ -31,6 +35,14 @@ export interface FakeModelServer {
   /** Number of chat responses whose connection is still open. */
   openConnections(): number;
   close(): Promise<void>;
+}
+
+function stepPayload(step: FakeModelStep): string {
+  return JSON.stringify(
+    typeof step === "string"
+      ? { choices: [{ delta: { content: step } }] }
+      : step,
+  );
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -77,7 +89,9 @@ export async function startFakeModelServer(
     authHeaders.push(req.headers.authorization);
 
     if (!Array.isArray(script)) {
-      res.writeHead(script.status, { "content-type": "application/json" });
+      res.writeHead(script.status, {
+        "content-type": script.contentType ?? "application/json",
+      });
       res.end(script.body);
       return;
     }
@@ -101,10 +115,7 @@ export async function startFakeModelServer(
       if (closed) {
         return;
       }
-      const payload = JSON.stringify({
-        choices: [{ delta: { content: delta } }],
-      });
-      await write(res, `data: ${payload}\n\n`);
+      await write(res, `data: ${stepPayload(delta)}\n\n`);
     }
     if (options.hang) {
       return;

@@ -729,6 +729,35 @@ ${EDIT_REMINDER}`,
     }
   });
 
+  it("a model error sent mid-stream marks the reply error, not done", async () => {
+    const server = await startFakeModelServer([
+      "Partial answer",
+      { error: "llama runner process has terminated" },
+    ]);
+    servers.push(server);
+
+    const events = await collect(
+      generateReply(
+        { chatId, message: "Build" },
+        {
+          streamModel: (turns, opts) =>
+            streamModel(turns, {
+              ...opts,
+              config: { baseUrl: server.baseUrl, model: "qwen2.5-coder:7b" },
+            }),
+        },
+      ),
+    );
+
+    const row = await assistantRow();
+    expect(row.status).toBe("error");
+    expect(events.at(-1)).toMatchObject({
+      object: "error",
+      code: API_ERROR_CODES.modelUnavailable,
+      message: expect.stringContaining("llama runner process has terminated"),
+    });
+  });
+
   it("streams end to end through the real model client", async () => {
     const server = await startFakeModelServer(
       chunked(`Made it.\n${block("src/App.tsx", "export {}")}`, 5),

@@ -103,13 +103,48 @@ function isDefaultLocalUrl(baseUrl: string): boolean {
   return baseUrl === DEFAULT_MODEL_BASE_URL;
 }
 
+/** The base URL for messages: never with `user:password@`. */
+export function displayUrl(baseUrl: string): string {
+  try {
+    const url = new URL(baseUrl);
+    url.username = "";
+    url.password = "";
+    return url.toString().replace(/\/+$/, "");
+  } catch {
+    return baseUrl.replace(/\/\/[^/]*@/, "//");
+  }
+}
+
+const MAX_SERVER_ERROR_CHARS = 300;
+
+/** The text of an OpenAI/Ollama `error` field (string or `{ message }`). */
+function errorText(error: unknown): string | undefined {
+  const raw =
+    typeof error === "string"
+      ? error
+      : (error as { message?: unknown } | null)?.message;
+  if (typeof raw !== "string" || raw.trim() === "") {
+    return error ? "unknown error" : undefined;
+  }
+  return raw.trim().slice(0, MAX_SERVER_ERROR_CHARS);
+}
+
+/** An error the model server reported itself (e.g. its runner crashed). */
+function serverError(config: ModelConfig, text: string): HttpError {
+  return new HttpError(
+    503,
+    `The model at ${displayUrl(config.baseUrl)} reported an error: ${text}. The reply was cancelled. Try again; if it keeps happening, the model may not fit in memory: try a smaller model (MODEL_NAME).`,
+    API_ERROR_CODES.modelUnavailable,
+  );
+}
+
 function unavailable(config: ModelConfig, detail: string): HttpError {
   const hint = isDefaultLocalUrl(config.baseUrl)
     ? ` Start Ollama ("ollama serve") and pull the model ("ollama pull ${config.model}").`
     : ` Check that the model server is running and serves "${config.model}".`;
   return new HttpError(
     503,
-    `The model server at ${config.baseUrl} is unavailable: ${detail}.${hint}`,
+    `The model server at ${displayUrl(config.baseUrl)} is unavailable: ${detail}.${hint}`,
     API_ERROR_CODES.modelUnavailable,
   );
 }
@@ -125,8 +160,13 @@ function headers(config: ModelConfig, json: boolean): Record<string, string> {
   return h;
 }
 
-/** Extract the content delta from one SSE line; returns "done" for [DONE]. */
-function parseLine(line: string): string | "done" | undefined {
+type ParsedLine = string | "done" | { error: string } | undefined;
+
+/**
+ * Extract the content delta from one SSE line; "done" for [DONE] and
+ * `{ error }` when the server reports an error mid-stream.
+ */
+function parseLine(line: string): ParsedLine {
   if (!line.startsWith("data:")) {
     return undefined;
   }
@@ -134,12 +174,33 @@ function parseLine(line: string): string | "done" | undefined {
   if (data === "[DONE]") {
     return "done";
   }
+  let json: { error?: unknown; choices?: { delta?: { content?: unknown } }[] };
   try {
-    const content = JSON.parse(data)?.choices?.[0]?.delta?.content;
-    return typeof content === "string" && content !== "" ? content : undefined;
+    json = JSON.parse(data);
   } catch {
     return undefined;
   }
+  const error = errorText(json?.error);
+  if (error) {
+    return { error };
+  }
+  const content = json?.choices?.[0]?.delta?.content;
+  return typeof content === "string" && content !== "" ? content : undefined;
+}
+
+/** A 200 answer that is a JSON error instead of an event stream. */
+async function rejectJsonError(res: Response, config: ModelConfig) {
+  if (!res.headers.get("content-type")?.includes("application/json")) {
+    return;
+  }
+  const body = await res.text().catch(() => "");
+  let text: string | undefined;
+  try {
+    text = errorText(JSON.parse(body)?.error);
+  } catch {
+    text = undefined;
+  }
+  throw serverError(config, text ?? "it answered with JSON, not a stream");
 }
 
 /** POST the chat request; resolves to the response, null when the caller aborted. */
@@ -174,7 +235,7 @@ async function openStream(
     if (timedOut) {
       throw new HttpError(
         503,
-        `The model at ${config.baseUrl} did not start answering within ${connectTimeoutMs / 1000} s. Loading a model can take minutes on slow hardware: try again (it stays loaded for a while), use a smaller model (MODEL_NAME) or raise MODEL_IDLE_TIMEOUT_MS.`,
+        `The model at ${displayUrl(config.baseUrl)} did not start answering within ${connectTimeoutMs / 1000} s. Loading a model can take minutes on slow hardware: try again (it stays loaded for a while), use a smaller model (MODEL_NAME) or raise MODEL_IDLE_TIMEOUT_MS.`,
         API_ERROR_CODES.modelUnavailable,
       );
     }
@@ -186,6 +247,7 @@ async function openStream(
     await res.body?.cancel().catch(() => undefined);
     throw unavailable(config, `it answered HTTP ${res.status}`);
   }
+  await rejectJsonError(res, config);
   return res;
 }
 
@@ -232,7 +294,7 @@ function createIdleWatch(ms: number, controller: AbortController): IdleWatch {
 function idleError(config: ModelConfig, ms: number): HttpError {
   return new HttpError(
     503,
-    `The model at ${config.baseUrl} stopped sending output for ${ms / 1000} s, so the reply was cancelled. The model server may be overloaded or stuck: try again, use a smaller model (MODEL_NAME) or raise MODEL_IDLE_TIMEOUT_MS.`,
+    `The model at ${displayUrl(config.baseUrl)} stopped sending output for ${ms / 1000} s, so the reply was cancelled. The model server may be overloaded or stuck: try again, use a smaller model (MODEL_NAME) or raise MODEL_IDLE_TIMEOUT_MS.`,
     API_ERROR_CODES.modelUnavailable,
   );
 }
@@ -323,6 +385,9 @@ export async function* streamModel(
       if (parsed === "done") {
         return;
       }
+      if (typeof parsed === "object") {
+        throw serverError(config, parsed.error);
+      }
       if (parsed !== undefined) {
         idle.disarm();
         yield parsed;
@@ -373,6 +438,6 @@ export async function checkModel(
   return {
     ok: false,
     reason: "model-missing",
-    message: `The model "${config.model}" is not available at ${config.baseUrl}.${pull}`,
+    message: `The model "${config.model}" is not available at ${displayUrl(config.baseUrl)}.${pull}`,
   };
 }

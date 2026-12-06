@@ -7,7 +7,7 @@ const responseError = (status: number, body: unknown) =>
   new V0ResponseError(new Response(null, { status }), body);
 
 describe("describeChatError", () => {
-  it("maps model_unavailable to the start-Ollama message, with the server detail", () => {
+  it("shows the server's own model_unavailable message as is (it already says how to start Ollama)", () => {
     const detail =
       'The model server at http://localhost:11434/v1 is unavailable: connection refused. Start Ollama ("ollama serve") and pull the model ("ollama pull qwen2.5-coder:7b").';
     const info = describeChatError(
@@ -20,7 +20,7 @@ describe("describeChatError", () => {
     expect(MODEL_UNAVAILABLE_MESSAGE).toBe(
       "The local model isn't running. Start Ollama and pull the model.",
     );
-    expect(info.message).toBe(`${MODEL_UNAVAILABLE_MESSAGE} ${detail}`);
+    expect(info.message).toBe(detail);
     expect(info.status).toBe(503);
     expect(info.wasRejected).toBe(true);
   });
@@ -58,7 +58,18 @@ describe("describeChatError on stream errors", () => {
       code: "model_unavailable",
     });
     const info = describeChatError(error);
-    expect(info.message).toBe(`${MODEL_UNAVAILABLE_MESSAGE} Model gone.`);
+    expect(info.message).toBe("Model gone.");
     expect(info.wasRejected).toBe(false);
+  });
+
+  it("does not call a model timeout 'not running'", () => {
+    const detail =
+      "The model at http://localhost:11434/v1 did not start answering within 180 s. Loading a model can take minutes on slow hardware: try again.";
+    const error = Object.assign(new Error(detail), {
+      code: "model_unavailable",
+    });
+    const info = describeChatError(error);
+    expect(info.message).toBe(detail);
+    expect(info.message).not.toContain("isn't running");
   });
 });
