@@ -1,6 +1,7 @@
 import "server-only";
 
 import { HttpError } from "@/server/http/errors";
+import { discardBody, readCappedBytes } from "./capped-read";
 
 // Validates a connector token against the provider's own API. Only these two
 // fixed URLs are ever requested; no user-supplied URL is fetched. Messages
@@ -94,31 +95,10 @@ export function sanitizeLogin(value: string): string {
     .trim();
 }
 
-class BodyTooLargeError extends Error {}
-
-// Cancelling a body we no longer need is best effort.
-const ignoreError = () => undefined;
-
 async function readCapped(response: Response): Promise<string> {
-  if (!response.body) {
-    return "";
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
-      await reader.cancel().catch(ignoreError);
-      throw new BodyTooLargeError();
-    }
-    chunks.push(value);
-  }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.from(await readCappedBytes(response, MAX_BODY_BYTES)).toString(
+    "utf8",
+  );
 }
 
 function pickLogin(spec: ProviderSpec, text: string): string | null {
@@ -167,11 +147,11 @@ export async function validateConnectorToken(
       cache: "no-store",
     });
     if (response.status === 401 || response.status === 403) {
-      await response.body?.cancel().catch(ignoreError);
+      await discardBody(response);
       throw new ConnectorRejectedError(provider);
     }
     if (response.status !== 200) {
-      await response.body?.cancel().catch(ignoreError);
+      await discardBody(response);
       throw unavailable();
     }
     text = await readCapped(response);
