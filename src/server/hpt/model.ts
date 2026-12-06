@@ -5,8 +5,16 @@ import { HttpError } from "@/server/http/errors";
 
 export const DEFAULT_MODEL_BASE_URL = "http://localhost:11434/v1";
 export const DEFAULT_MODEL_NAME = "qwen2.5-coder:7b";
-/** Max time to wait for response headers (connection phase); the stream itself has no timeout. */
+/** Max time to wait for response headers (connection phase). */
 export const DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
+/**
+ * Max time without a content delta once the response headers arrived
+ * (`MODEL_IDLE_TIMEOUT_MS`). It covers the wait for the first token too, which
+ * on a cold Ollama load (model read from disk into RAM/VRAM) can take a minute
+ * or more, hence the generous default. Time the caller spends between deltas
+ * does not count.
+ */
+export const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
 
 export interface ModelConfig {
   baseUrl: string;
@@ -24,6 +32,8 @@ export interface StreamModelOptions {
   config?: ModelConfig;
   /** Milliseconds to wait for response headers. Default 30 000. */
   connectTimeoutMs?: number;
+  /** Milliseconds without a content delta after the headers. Default: env or 180 000. */
+  idleTimeoutMs?: number;
 }
 
 export type ModelCheckResult =
@@ -46,6 +56,13 @@ export function getModelConfig(
     model: clean(env.MODEL_NAME) ?? DEFAULT_MODEL_NAME,
     apiKey: clean(env.MODEL_API_KEY),
   };
+}
+
+export function getModelIdleTimeoutMs(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const value = Number(clean(env.MODEL_IDLE_TIMEOUT_MS));
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_IDLE_TIMEOUT_MS;
 }
 
 function isDefaultLocalUrl(baseUrl: string): boolean {
@@ -142,17 +159,63 @@ function causeMessage(error: unknown): string | undefined {
     : undefined;
 }
 
-/** Read one chunk; null when the caller aborted, 503 when the connection dropped. */
+/** Aborts the request when no content delta arrives in time. */
+interface IdleWatch {
+  arm(): void;
+  disarm(): void;
+  /** True once the timer fired (the request is aborted then). */
+  readonly fired: boolean;
+  readonly ms: number;
+}
+
+function createIdleWatch(ms: number, controller: AbortController): IdleWatch {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let fired = false;
+  const disarm = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  return {
+    arm() {
+      disarm();
+      timer = setTimeout(() => {
+        fired = true;
+        controller.abort();
+      }, ms);
+    },
+    disarm,
+    get fired() {
+      return fired;
+    },
+    ms,
+  };
+}
+
+function idleError(config: ModelConfig, ms: number): HttpError {
+  return new HttpError(
+    503,
+    `The model at ${config.baseUrl} stopped sending output for ${ms / 1000} s, so the reply was cancelled. The model server may be overloaded or stuck: try again, use a smaller model (MODEL_NAME) or raise MODEL_IDLE_TIMEOUT_MS.`,
+    API_ERROR_CODES.modelUnavailable,
+  );
+}
+
+/** Read one chunk; null when the caller aborted, 503 when the connection dropped or went idle. */
 async function readChunk(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   config: ModelConfig,
   signal: AbortSignal | undefined,
+  idle: IdleWatch,
 ): Promise<ReadableStreamReadResult<Uint8Array> | null> {
   try {
     return await reader.read();
   } catch {
     if (signal?.aborted) {
       return null;
+    }
+    if (idle.fired) {
+      throw idleError(config, idle.ms);
     }
     throw unavailable(config, "the connection was lost mid-response");
   }
@@ -163,11 +226,12 @@ async function* readLines(
   reader: ReadableStreamDefaultReader<Uint8Array>,
   config: ModelConfig,
   signal: AbortSignal | undefined,
+  idle: IdleWatch,
 ): AsyncGenerator<string, void, undefined> {
   const decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
-    const chunk = await readChunk(reader, config, signal);
+    const chunk = await readChunk(reader, config, signal, idle);
     if (!chunk) {
       return;
     }
@@ -196,6 +260,10 @@ export async function* streamModel(
   }
 
   const controller = new AbortController();
+  const idle = createIdleWatch(
+    opts.idleTimeoutMs ?? getModelIdleTimeoutMs(),
+    controller,
+  );
   const onAbort = () => controller.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -211,16 +279,22 @@ export async function* streamModel(
       return;
     }
     reader = res.body.getReader();
-    for await (const line of readLines(reader, config, signal)) {
+    // Starts after the headers (the connect timeout covers the time before)
+    // and only runs while waiting on the model, not while the caller works.
+    idle.arm();
+    for await (const line of readLines(reader, config, signal, idle)) {
       const parsed = parseLine(line);
       if (parsed === "done") {
         return;
       }
       if (parsed !== undefined) {
+        idle.disarm();
         yield parsed;
+        idle.arm();
       }
     }
   } finally {
+    idle.disarm();
     signal?.removeEventListener("abort", onAbort);
     controller.abort();
     await reader?.cancel().catch(() => undefined);

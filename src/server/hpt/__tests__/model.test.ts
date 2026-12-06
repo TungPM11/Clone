@@ -9,6 +9,7 @@ import {
   type ChatTurn,
   checkModel,
   getModelConfig,
+  getModelIdleTimeoutMs,
   type ModelConfig,
   streamModel,
 } from "../model";
@@ -268,5 +269,70 @@ describe("checkModel", () => {
       ok: false,
       reason: "unreachable",
     });
+  });
+});
+
+describe("streamModel idle timeout", () => {
+  it("aborts with a readable 503 when no delta arrives for the idle timeout", async () => {
+    const s = await start(["first"], { hang: true });
+    const out: string[] = [];
+    const err = await (async () => {
+      for await (const d of streamModel(turns, {
+        config: cfg(s),
+        idleTimeoutMs: 150,
+      })) {
+        out.push(d);
+      }
+    })().catch((e) => e);
+    expect(out).toEqual(["first"]);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(err.code).toBe(API_ERROR_CODES.modelUnavailable);
+    expect(err.message).toMatch(/stopped sending output for 0\.15 s/i);
+    await waitFor(() => s.openConnections() === 0);
+    expect(s.openConnections()).toBe(0);
+  });
+
+  it("times out before the first token too (headers sent, no delta)", async () => {
+    const s = await start([], { hang: true });
+    const err = await collect(
+      streamModel(turns, { config: cfg(s), idleTimeoutMs: 150 }),
+    ).catch((e) => e);
+    expect(err.status).toBe(503);
+    expect(err.message).toMatch(/stopped sending output/i);
+  });
+
+  it("does not time out while deltas keep arriving within the timeout", async () => {
+    const s = await start(["a", "b", "c", "d"], { chunkDelayMs: 80 });
+    const out = await collect(
+      streamModel(turns, { config: cfg(s), idleTimeoutMs: 200 }),
+    );
+    expect(out).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("does not count time the consumer spends between deltas", async () => {
+    const s = await start(["a", "b"]);
+    const out: string[] = [];
+    for await (const d of streamModel(turns, {
+      config: cfg(s),
+      idleTimeoutMs: 100,
+    })) {
+      out.push(d);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    expect(out).toEqual(["a", "b"]);
+  });
+
+  it("reads MODEL_IDLE_TIMEOUT_MS, defaulting to 180 s", () => {
+    expect(getModelIdleTimeoutMs(env({}))).toBe(180_000);
+    expect(getModelIdleTimeoutMs(env({ MODEL_IDLE_TIMEOUT_MS: "5000" }))).toBe(
+      5000,
+    );
+    expect(getModelIdleTimeoutMs(env({ MODEL_IDLE_TIMEOUT_MS: "abc" }))).toBe(
+      180_000,
+    );
+    expect(getModelIdleTimeoutMs(env({ MODEL_IDLE_TIMEOUT_MS: "0" }))).toBe(
+      180_000,
+    );
   });
 });
