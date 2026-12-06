@@ -101,17 +101,25 @@ function usePreviewTarget(
   revision: number,
 ) {
   const [reloadKey, setReloadKey] = useState(0);
+  // A number, not `(latest) => ...`: SWR evaluates a function interval only
+  // when its polling effect runs (on a key or option change), i.e. before the
+  // new key's first answer arrives, and the React Compiler keeps the
+  // function's identity stable, so a function interval never started polling.
+  const [isPolling, setIsPolling] = useState(false);
   const { data, mutate } = useSWR(
     [chatUrls.previewUrl(chatId), revision],
     ([url]) => requestJson<PreviewUrlResponse>(url),
     {
       keepPreviousData: true,
       revalidateOnFocus: false,
-      refreshInterval: (latest) => (latest?.building ? BUILD_POLL_MS : 0),
+      refreshInterval: isPolling ? BUILD_POLL_MS : 0,
     },
   );
   const latest = data ? data.preview : initialTarget;
   const building = data?.building ?? false;
+  if (building !== isPolling) {
+    setIsPolling(building);
+  }
 
   const [target, setTarget] = useState(initialTarget);
   if (
