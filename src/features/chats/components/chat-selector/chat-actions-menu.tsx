@@ -16,10 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useChatActions } from "../../hooks/use-chat-actions";
-import { getPrivacyOption } from "../../lib/chat-privacy";
 import type { ChatSummary } from "../../types";
 import { RenameChatDialog } from "./rename-chat-dialog";
-import { VisibilityDialog } from "./visibility-dialog";
 
 interface ChatActionsMenuProps {
   chat: ChatSummary;
@@ -29,7 +27,6 @@ export function ChatActionsMenu({ chat }: ChatActionsMenuProps) {
   const actions = useChatActions(chat);
   const { openDialog, setOpenDialog, pendingAction } = actions;
   const isBusy = pendingAction !== null;
-  const privacyIcon = getPrivacyOption(chat.privacy).icon;
 
   const dialogProps = (dialog: typeof openDialog) => ({
     open: openDialog === dialog,
@@ -54,10 +51,6 @@ export function ChatActionsMenu({ chat }: ChatActionsMenuProps) {
           <DropdownMenuItem onClick={actions.openRenameDialog}>
             <HugeiconsIcon icon={PencilEdit01Icon} strokeWidth={2} />
             Rename
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={actions.openVisibilityDialog}>
-            <HugeiconsIcon icon={privacyIcon} strokeWidth={2} />
-            Change visibility
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -86,13 +79,6 @@ export function ChatActionsMenu({ chat }: ChatActionsMenuProps) {
         pendingLabel="Deleting..."
         destructive
         onConfirm={actions.remove}
-      />
-
-      <VisibilityDialog
-        {...dialogProps("visibility")}
-        privacy={actions.selectedPrivacy}
-        onPrivacyChange={actions.setSelectedPrivacy}
-        onConfirm={actions.changeVisibility}
       />
     </>
   );

@@ -116,16 +116,26 @@ describe("GET/PATCH/DELETE chat", () => {
     expect((await res.json()).title).toBe("new");
   });
 
-  it("PATCH with only privacy changes nothing and returns the chat", async () => {
+  it("PATCH strips an unknown privacy key next to a title", async () => {
+    const chat = await createChat(userId, "old");
+    const res = await patchChat(
+      json("PATCH", { title: "new", privacy: "public" }),
+      ctx(chat.id),
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.title).toBe("new");
+    expect(body.privacy).toBe("private");
+  });
+
+  it("PATCH without a title (e.g. only privacy) is rejected with 400", async () => {
     const chat = await createChat(userId, "keep");
     const res = await patchChat(
       json("PATCH", { privacy: "public" }),
       ctx(chat.id),
     );
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.title).toBe("keep");
-    expect(body.privacy).toBe("private");
+    expect(res.status).toBe(400);
+    expect((await res.json()).message).toBe("Chat name is required");
   });
 
   it("PATCH of another user's chat returns 403", async () => {

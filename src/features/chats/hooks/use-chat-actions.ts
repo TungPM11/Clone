@@ -5,20 +5,14 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useSWRConfig } from "swr";
 import { USER_CHATS_CACHE_KEY } from "@/features/chat/lib/chat-api";
-import {
-  deleteChat,
-  renameChat,
-  updateChatVisibility,
-} from "../lib/chat-actions-api";
-import { getPrivacyOption } from "../lib/chat-privacy";
-import type { ChatPrivacy, ChatSummary, ChatsResponse } from "../types";
+import { deleteChat, renameChat } from "../lib/chat-actions-api";
+import type { ChatSummary, ChatsResponse } from "../types";
 
-export type ChatAction = "rename" | "delete" | "visibility";
+export type ChatAction = "rename" | "delete";
 
 const FAILURE_MESSAGES: Record<ChatAction, string> = {
   rename: "Couldn't rename the chat",
   delete: "Couldn't delete the chat",
-  visibility: "Couldn't change the chat's visibility",
 };
 
 export function useChatActions(chat: ChatSummary) {
@@ -27,9 +21,6 @@ export function useChatActions(chat: ChatSummary) {
   const [openDialog, setOpenDialog] = useState<ChatAction | null>(null);
   const [pendingAction, setPendingAction] = useState<ChatAction | null>(null);
   const [newName, setNewName] = useState("");
-  const [selectedPrivacy, setSelectedPrivacy] = useState<ChatPrivacy>(
-    chat.privacy,
-  );
 
   const updateChatList = (update: (chats: ChatSummary[]) => ChatSummary[]) =>
     mutate<ChatsResponse>(
@@ -63,11 +54,6 @@ export function useChatActions(chat: ChatSummary) {
     setOpenDialog("rename");
   };
 
-  const openVisibilityDialog = () => {
-    setSelectedPrivacy(chat.privacy);
-    setOpenDialog("visibility");
-  };
-
   const rename = async () => {
     const name = newName.trim();
     if (!name || pendingAction) {
@@ -91,28 +77,15 @@ export function useChatActions(chat: ChatSummary) {
       toast.success("Chat deleted");
     });
 
-  const changeVisibility = () =>
-    run("visibility", async () => {
-      const updated = await updateChatVisibility(chat.id, selectedPrivacy);
-      await patchChat({ privacy: updated.privacy });
-      toast.success(
-        `Visibility set to ${getPrivacyOption(updated.privacy).label}`,
-      );
-    });
-
   return {
     openDialog,
     setOpenDialog,
     pendingAction,
     newName,
     setNewName,
-    selectedPrivacy,
-    setSelectedPrivacy,
     openRenameDialog,
-    openVisibilityDialog,
     rename,
     remove,
-    changeVisibility,
   };
 }
 

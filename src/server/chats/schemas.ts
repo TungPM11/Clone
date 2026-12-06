@@ -14,11 +14,6 @@ export const messageIdSchema = z
   .string({ error: "Message ID is required" })
   .regex(/^[A-Za-z0-9_-]{1,128}$/, "Invalid message ID");
 
-export const chatPrivacySchema = z.enum(
-  ["public", "private", "team", "team-edit", "unlisted"],
-  { error: "Invalid privacy setting" },
-);
-
 const attachmentSchema = z.object({
   url: z
     .string()
@@ -53,20 +48,15 @@ export const createChatBodySchema = z.object(promptFields);
 
 export const sendMessageBodySchema = z.object(promptFields);
 
-export const updateChatBodySchema = z
-  .object({
-    title: z
-      .string()
-      .trim()
-      .min(1, "Chat name is required")
-      .max(200)
-      .optional(),
-    privacy: chatPrivacySchema.optional(),
-  })
-  .refine(
-    (body) => body.title !== undefined || body.privacy !== undefined,
-    "Nothing to update",
-  );
+// Only the title is editable; unknown keys (e.g. a v0-era `privacy`) are
+// stripped. Every chat is private to its owner.
+export const updateChatBodySchema = z.object({
+  title: z
+    .string({ error: "Chat name is required" })
+    .trim()
+    .min(1, "Chat name is required")
+    .max(200),
+});
 
 export const updateFilesBodySchema = z.object({
   files: z

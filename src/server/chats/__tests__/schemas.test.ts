@@ -17,10 +17,13 @@ describe("prompt body schemas", () => {
     expect(parsed).toEqual({ message: "Hi" });
   });
 
+  it("updateChatBodySchema only edits the title", () => {
+    expect(Object.keys(schemas.updateChatBodySchema.shape)).toEqual(["title"]);
+  });
+
   it("no longer exports the v0 model or disabled-route schemas", () => {
     expect(Object.keys(schemas).sort()).toEqual([
       "chatIdSchema",
-      "chatPrivacySchema",
       "createChatBodySchema",
       "messageIdSchema",
       "sendMessageBodySchema",

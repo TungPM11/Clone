@@ -32,8 +32,7 @@ export const GET = handleRoute(
   },
 );
 
-// Only the title is editable: every chat is private to its owner, so a
-// `privacy` value is accepted (the UI may send it) but has no effect.
+// Renames the chat: only the title is editable (every chat is private).
 export const PATCH = handleRoute(
   "Update chat error",
   "Failed to update the chat",
@@ -41,9 +40,7 @@ export const PATCH = handleRoute(
     const { chatId } = await authorizeChatRoute(request, params);
     const { title } = await parseJsonBody(request, updateChatBodySchema);
 
-    if (title !== undefined) {
-      await renameChat(chatId, title);
-    }
+    await renameChat(chatId, title);
     return Response.json(await loadChat(chatId));
   },
 );
