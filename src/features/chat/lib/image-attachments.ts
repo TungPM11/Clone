@@ -5,7 +5,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_SOURCE_IMAGE_BYTES,
   MAX_TOTAL_ATTACHMENT_URL_LENGTH,
-} from "@/lib/v0-models";
+} from "@/lib/prompt-limits";
 
 export interface ImageAttachment {
   id: string;

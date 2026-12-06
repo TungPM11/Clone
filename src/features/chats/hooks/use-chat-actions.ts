@@ -7,19 +7,17 @@ import { useSWRConfig } from "swr";
 import { USER_CHATS_CACHE_KEY } from "@/features/chat/lib/chat-api";
 import {
   deleteChat,
-  duplicateChat,
   renameChat,
   updateChatVisibility,
 } from "../lib/chat-actions-api";
 import { getPrivacyOption } from "../lib/chat-privacy";
 import type { ChatPrivacy, ChatSummary, ChatsResponse } from "../types";
 
-export type ChatAction = "rename" | "delete" | "duplicate" | "visibility";
+export type ChatAction = "rename" | "delete" | "visibility";
 
 const FAILURE_MESSAGES: Record<ChatAction, string> = {
   rename: "Couldn't rename the chat",
   delete: "Couldn't delete the chat",
-  duplicate: "Couldn't duplicate the chat",
   visibility: "Couldn't change the chat's visibility",
 };
 
@@ -93,16 +91,6 @@ export function useChatActions(chat: ChatSummary) {
       toast.success("Chat deleted");
     });
 
-  const duplicate = () =>
-    run("duplicate", async () => {
-      const forked = await duplicateChat(chat.id);
-      await mutate(USER_CHATS_CACHE_KEY);
-      router.push(`/chats/${forked.id}`);
-      toast.success("Chat duplicated", {
-        description: "You're now in the copy.",
-      });
-    });
-
   const changeVisibility = () =>
     run("visibility", async () => {
       const updated = await updateChatVisibility(chat.id, selectedPrivacy);
@@ -124,7 +112,6 @@ export function useChatActions(chat: ChatSummary) {
     openVisibilityDialog,
     rename,
     remove,
-    duplicate,
     changeVisibility,
   };
 }

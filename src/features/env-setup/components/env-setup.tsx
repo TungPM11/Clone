@@ -98,7 +98,10 @@ export function EnvSetup({ envVars, envFileContent }: EnvSetupProps) {
         </div>
 
         <p className="text-center text-muted-foreground text-xs">
-          This screen only appears in development.
+          HPT also needs a local model server: start Ollama and pull the model (
+          <code className="font-mono">MODEL_NAME</code>, default{" "}
+          <code className="font-mono">qwen2.5-coder:7b</code>). This screen only
+          appears in development.
         </p>
       </div>
     </div>

@@ -8,7 +8,7 @@ export default function RegisterPage() {
   return (
     <AuthCard
       title="Create an account"
-      description="Start building with your own v0 API key"
+      description="Start building with your own local model"
     >
       <AuthForm type="signup" />
     </AuthCard>

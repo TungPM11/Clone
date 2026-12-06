@@ -6,12 +6,10 @@ import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useMemo, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
-import { useV0ApiKeyModal } from "@/features/v0-api-key/context";
 import { chatUrls, USER_CHATS_CACHE_KEY } from "../lib/chat-api";
 import { describeChatError } from "../lib/chat-errors";
 import { toFileParts } from "../lib/image-attachments";
 import type { SentPrompt } from "./use-chat-session";
-import { type ModelSettings, toModelConfiguration } from "./use-model-settings";
 
 const LOGIN_URL = "/login?callbackUrl=/";
 const NEW_CHAT_ID = "new-chat";
@@ -24,7 +22,6 @@ export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
   const router = useRouter();
   const { status: sessionStatus } = useSession();
   const { mutate } = useSWRConfig();
-  const { requireV0ApiKey, openKeyModal } = useV0ApiKeyModal();
   const [error, setError] = useState<string | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
   const inFlightRef = useRef(false);
@@ -57,9 +54,6 @@ export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
       if (pendingPromptRef.current) {
         onPromptRejected(pendingPromptRef.current);
       }
-      if (info.needsApiKey) {
-        openKeyModal();
-      }
       setError(info.message);
     },
   });
@@ -67,10 +61,7 @@ export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
   const isCreating =
     chat.status === "submitted" || chat.status === "streaming" || isNavigating;
 
-  async function create(
-    prompt: SentPrompt,
-    modelSettings: ModelSettings,
-  ): Promise<boolean> {
+  async function create(prompt: SentPrompt): Promise<boolean> {
     if (inFlightRef.current || isCreating || !prompt.text.trim()) {
       return false;
     }
@@ -84,26 +75,16 @@ export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
 
     inFlightRef.current = true;
     const sendPrompt = async () => {
-      if (!(await requireV0ApiKey())) {
-        return false;
-      }
       setError(null);
       chat.clearError();
       pendingPromptRef.current = prompt;
 
-      await chat.sendMessage(
-        {
-          text: prompt.text,
-          ...(prompt.attachments.length > 0 && {
-            files: toFileParts(prompt.attachments),
-          }),
-        },
-        {
-          body: {
-            modelConfiguration: toModelConfiguration(modelSettings),
-          },
-        },
-      );
+      await chat.sendMessage({
+        text: prompt.text,
+        ...(prompt.attachments.length > 0 && {
+          files: toFileParts(prompt.attachments),
+        }),
+      });
       return true;
     };
 

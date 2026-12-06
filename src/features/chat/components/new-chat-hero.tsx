@@ -1,24 +1,17 @@
 "use client";
 
-import { ArrowUpRight01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import Link from "next/link";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Spinner } from "@/components/ui/spinner";
 import type { SentPrompt } from "../hooks/use-chat-session";
-import type { ModelSettings } from "../hooks/use-model-settings";
 import type { PromptComposerState } from "../hooks/use-prompt-composer";
-import { ImportMenu } from "./import-menu";
 import { PromptComposer } from "./prompt-composer";
 import { PromptSuggestions } from "./prompt-suggestions";
 
 interface NewChatHeroProps {
   composer: PromptComposerState;
-  modelSettings: ModelSettings;
-  onModelSettingsChange: (patch: Partial<ModelSettings>) => void;
   isCreating: boolean;
   pendingPrompt: string | null;
   error: string | null;
@@ -28,8 +21,6 @@ interface NewChatHeroProps {
 
 export function NewChatHero({
   composer,
-  modelSettings,
-  onModelSettingsChange,
   isCreating,
   pendingPrompt,
   error,
@@ -43,26 +34,13 @@ export function NewChatHero({
       <div className="relative flex flex-1 items-center justify-center px-4 py-16 sm:px-6">
         <div className="w-full max-w-2xl">
           <div className="mb-8 flex flex-col items-center gap-4 text-center">
-            <Badge variant="outline" asChild>
-              <Link
-                href="https://v0.app/docs/api/v2"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Built on the v0 Platform API
-                <HugeiconsIcon
-                  icon={ArrowUpRight01Icon}
-                  strokeWidth={2}
-                  data-icon="inline-end"
-                />
-              </Link>
-            </Badge>
+            <Badge variant="outline">Runs on your own local model</Badge>
             <h1 className="text-balance font-semibold text-3xl tracking-tight sm:text-5xl">
               What do you want to build?
             </h1>
             <p className="max-w-md text-balance text-muted-foreground text-sm sm:text-base">
-              Describe an app, page or component, or start from a GitHub repo.
-              HPT writes the code and you see it running instantly.
+              Describe an app, page or component. HPT writes the code with a
+              model on your machine and you see it running in a sandbox.
             </p>
           </div>
 
@@ -78,12 +56,9 @@ export function NewChatHero({
             <>
               <PromptComposer
                 composer={composer}
-                modelSettings={modelSettings}
-                onModelSettingsChange={onModelSettingsChange}
                 onSubmit={onSubmit}
                 isBusy={isCreating}
                 placeholder="Ask HPT to build a dashboard for tracking habits…"
-                leadingTools={<ImportMenu disabled={isCreating} />}
                 autoFocus
                 className="shadow-foreground/5 shadow-lg"
                 textareaClassName="min-h-24"

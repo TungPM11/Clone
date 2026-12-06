@@ -6,7 +6,6 @@ import { SWRProvider } from "@/components/providers/swr-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { V0ApiKeyModalProvider } from "@/features/v0-api-key/components/v0-api-key-modal-provider";
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -14,7 +13,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <SessionProvider>
         <SWRProvider>
           <TooltipProvider>
-            <V0ApiKeyModalProvider>{children}</V0ApiKeyModalProvider>
+            {children}
             <Toaster />
           </TooltipProvider>
         </SWRProvider>

@@ -1,7 +1,7 @@
 import {
+  AiChipIcon,
   ArrowLeft01Icon,
   BrowserIcon,
-  Key01Icon,
   SourceCodeIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
@@ -23,9 +23,9 @@ const FEATURES: { icon: IconSvgElement; title: string; body: string }[] = [
     body: "Watch each generation render next to the conversation.",
   },
   {
-    icon: Key01Icon,
-    title: "Bring your own key",
-    body: "Use your own v0 API key. It's encrypted before it's stored.",
+    icon: AiChipIcon,
+    title: "Runs on your own local model",
+    body: "Code is written by a model on your machine. No API key, no cloud.",
   },
   {
     icon: SourceCodeIcon,
@@ -69,7 +69,7 @@ function BrandPanel() {
       </div>
 
       <p className="relative text-muted-foreground text-xs">
-        Powered by the v0 Platform API
+        Powered by HPT, running on your local model
       </p>
     </aside>
   );

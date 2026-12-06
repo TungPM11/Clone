@@ -27,16 +27,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useWindowEvent } from "@/hooks/use-window-event";
-import { MAX_PROMPT_LENGTH } from "@/lib/v0-models";
+import { MAX_PROMPT_LENGTH } from "@/lib/prompt-limits";
 import type { SentPrompt } from "../hooks/use-chat-session";
-import type { ModelSettings } from "../hooks/use-model-settings";
 import type { PromptComposerState } from "../hooks/use-prompt-composer";
-import { ModelPicker } from "./model-picker";
+import { ModelIndicator } from "./model-indicator";
 
 interface PromptComposerProps {
   composer: PromptComposerState;
-  modelSettings: ModelSettings;
-  onModelSettingsChange: (patch: Partial<ModelSettings>) => void;
   onSubmit: (prompt: SentPrompt) => Promise<boolean>;
   isBusy: boolean;
   onStop?: () => void;
@@ -67,8 +64,6 @@ function hasFiles(event: DragEvent): boolean {
 
 export function PromptComposer({
   composer,
-  modelSettings,
-  onModelSettingsChange,
   onSubmit,
   isBusy,
   onStop,
@@ -157,10 +152,7 @@ export function PromptComposer({
             onImageSelect={composer.addImages}
             disabled={composer.isProcessing}
           />
-          <ModelPicker
-            settings={modelSettings}
-            onChange={onModelSettingsChange}
-          />
+          <ModelIndicator />
         </PromptInputTools>
         <PromptInputTools>
           <PromptInputMicButton

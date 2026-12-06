@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  ArrowUpRight01Icon,
-  Copy01Icon,
   Delete02Icon,
   MoreHorizontalIcon,
   PencilEdit01Icon,
@@ -18,10 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useChatActions } from "../../hooks/use-chat-actions";
-import { getV0ChatUrl } from "../../lib/chat-display";
 import { getPrivacyOption } from "../../lib/chat-privacy";
 import type { ChatSummary } from "../../types";
-import { ChatDialog } from "./chat-dialog";
 import { RenameChatDialog } from "./rename-chat-dialog";
 import { VisibilityDialog } from "./visibility-dialog";
 
@@ -59,23 +55,9 @@ export function ChatActionsMenu({ chat }: ChatActionsMenuProps) {
             <HugeiconsIcon icon={PencilEdit01Icon} strokeWidth={2} />
             Rename
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setOpenDialog("duplicate")}>
-            <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} />
-            Duplicate
-          </DropdownMenuItem>
           <DropdownMenuItem onClick={actions.openVisibilityDialog}>
             <HugeiconsIcon icon={privacyIcon} strokeWidth={2} />
             Change visibility
-          </DropdownMenuItem>
-          <DropdownMenuItem asChild>
-            <a
-              href={getV0ChatUrl(chat.id)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <HugeiconsIcon icon={ArrowUpRight01Icon} strokeWidth={2} />
-              Open in v0.app
-            </a>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -104,15 +86,6 @@ export function ChatActionsMenu({ chat }: ChatActionsMenuProps) {
         pendingLabel="Deleting..."
         destructive
         onConfirm={actions.remove}
-      />
-
-      <ChatDialog
-        {...dialogProps("duplicate")}
-        title="Duplicate chat"
-        description="We'll create a copy of this chat and take you to it once it's ready."
-        confirmLabel="Duplicate"
-        pendingLabel="Duplicating..."
-        onConfirm={actions.duplicate}
       />
 
       <VisibilityDialog

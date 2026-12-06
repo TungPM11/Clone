@@ -1,8 +1,5 @@
 import type { Chat } from "@v0-sdk/react";
-import {
-  chatUrls,
-  duplicateChat as duplicate,
-} from "@/features/chat/lib/chat-api";
+import { chatUrls } from "@/features/chat/lib/chat-api";
 import { requestJson } from "@/lib/http-client";
 import type { ChatPrivacy } from "../types";
 
@@ -21,8 +18,6 @@ export async function deleteChat(chatId: string): Promise<void> {
     "Failed to delete chat",
   );
 }
-
-export const duplicateChat = duplicate;
 
 export function updateChatVisibility(
   chatId: string,

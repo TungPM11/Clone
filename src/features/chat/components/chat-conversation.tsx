@@ -2,8 +2,6 @@
 
 import {
   AlertCircleIcon,
-  ArrowTurnBackwardIcon,
-  Coins01Icon,
   Copy01Icon,
   RefreshIcon,
   Tick02Icon,
@@ -25,17 +23,12 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
-import type { ChatSession, ResolveTask } from "../hooks/use-chat-session";
-import { formatCredits, getMessageText } from "../lib/v0-messages";
+import type { ChatSession } from "../hooks/use-chat-session";
+import { getMessageText } from "../lib/v0-messages";
 import { MessageParts } from "./message-parts";
-import { PendingTask } from "./pending-task";
 
 interface ChatConversationProps {
-  chatId: string;
   session: ChatSession;
-  vercelProjectId: string | undefined;
-  onResolveTask: (task: ResolveTask) => void;
-  onRejectPermission: () => void;
 }
 
 function CopyButton({ text }: { text: string }) {
@@ -60,62 +53,16 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function MessageFooter({
-  message,
-  session,
-}: {
-  message: V0UIMessage;
-  session: ChatSession;
-}) {
+function MessageFooter({ message }: { message: V0UIMessage }) {
   const text = getMessageText(message);
-  const credits = formatCredits(message);
-  const canRestore = message.metadata?.restorable === true;
-  const isRestoring = session.restoringMessageId === message.id;
 
-  if (!(text || credits || canRestore)) {
+  if (!text) {
     return null;
   }
 
   return (
     <div className="-ml-1.5 flex items-center gap-0.5 text-muted-foreground opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
-      {text && <CopyButton text={text} />}
-      {canRestore && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => session.restore(message.id)}
-              disabled={isRestoring || session.isBusy}
-            >
-              {isRestoring ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <HugeiconsIcon
-                  icon={ArrowTurnBackwardIcon}
-                  strokeWidth={2}
-                  data-icon="inline-start"
-                />
-              )}
-              Restore
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Rewind the code to this version</TooltipContent>
-        </Tooltip>
-      )}
-      {credits && (
-        <span
-          className="ml-1 inline-flex items-center gap-1 text-[0.6875rem] tabular-nums"
-          title="Credits used by this response"
-        >
-          <HugeiconsIcon
-            icon={Coins01Icon}
-            strokeWidth={2}
-            className="size-3"
-          />
-          {credits}
-        </span>
-      )}
+      <CopyButton text={text} />
     </div>
   );
 }
@@ -132,21 +79,12 @@ function StreamingIndicator({ label }: { label: string }) {
   );
 }
 
-export function ChatConversation({
-  chatId,
-  session,
-  vercelProjectId,
-  onResolveTask,
-  onRejectPermission,
-}: ChatConversationProps) {
+export function ChatConversation({ session }: ChatConversationProps) {
   const { messages } = session;
-  const lastMessage = messages.at(-1);
   const busyLabel =
     session.externalStream === "resume"
-      ? "Reconnecting to v0…"
-      : session.externalStream === "resolve"
-        ? "Sending your answer…"
-        : "v0 is working…";
+      ? "Reconnecting to the reply…"
+      : "HPT is working…";
 
   return (
     <Conversation aria-busy={session.isBusy}>
@@ -166,7 +104,6 @@ export function ChatConversation({
         )}
 
         {messages.map((message) => {
-          const isLast = message.id === lastMessage?.id;
           const isStreaming = session.activeAssistantId === message.id;
           return (
             <Message
@@ -175,22 +112,12 @@ export function ChatConversation({
             >
               <div className="flex min-w-0 flex-col gap-2">
                 <span className="sr-only">
-                  {message.role === "user" ? "You said:" : "v0 replied:"}
+                  {message.role === "user" ? "You said:" : "HPT replied:"}
                 </span>
                 <MessageParts message={message} isStreaming={isStreaming} />
                 {isStreaming && <StreamingIndicator label="Working…" />}
-                {message.role === "assistant" && isLast && !session.isBusy && (
-                  <PendingTask
-                    chatId={chatId}
-                    message={message}
-                    vercelProjectId={vercelProjectId}
-                    disabled={session.isBusy}
-                    onResolve={onResolveTask}
-                    onRejectPermission={onRejectPermission}
-                  />
-                )}
                 {message.role === "assistant" && !isStreaming && (
-                  <MessageFooter message={message} session={session} />
+                  <MessageFooter message={message} />
                 )}
               </div>
             </Message>

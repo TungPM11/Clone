@@ -26,10 +26,7 @@ const UserNav = dynamic(() => import("./user-nav").then((mod) => mod.UserNav), {
   loading: AvatarSkeleton,
 });
 
-const NAV_LINKS = [
-  { href: "/projects", label: "Projects" },
-  { href: "/chats", label: "Chats" },
-] as const;
+const NAV_LINKS = [{ href: "/chats", label: "Chats" }] as const;
 
 function SessionRefreshListener() {
   const { update } = useSession();

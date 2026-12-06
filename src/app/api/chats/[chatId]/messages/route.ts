@@ -55,7 +55,7 @@ export const GET = handleRoute(
   },
 );
 
-// `attachments` and `modelConfiguration` are accepted but ignored: the local
+// `attachments` are accepted but ignored: the local
 // model is text-only and configured on the server.
 export const POST = handleRoute(
   "Send message error",

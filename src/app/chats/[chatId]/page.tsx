@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { AppHeader } from "@/components/layout/app-header";
-import { LoadErrorState, MissingKeyState } from "@/components/load-states";
+import { LoadErrorState } from "@/components/load-states";
 import { ChatWorkspace } from "@/features/chat/components/chat-workspace";
 import { ChatWorkspaceSkeleton } from "@/features/chat/components/chat-workspace-skeleton";
-import { isApiKeyErrorCode } from "@/lib/api-error-codes";
 import { requireSessionUserId } from "@/server/auth/session";
 import {
   getUserChat,
@@ -43,13 +42,6 @@ async function ChatContent({ params }: { params: ChatParams }) {
   } catch (error) {
     if (isNotFound(error)) {
       notFound();
-    }
-    if (error instanceof HttpError && isApiKeyErrorCode(error.code)) {
-      return (
-        <CenteredState>
-          <MissingKeyState resource="chats" />
-        </CenteredState>
-      );
     }
     console.error("Failed to load chat:", error);
     return (
