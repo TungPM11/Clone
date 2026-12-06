@@ -13,6 +13,7 @@
       "!**/node_modules",
       "!**/dist",
       "!**/public",
+      "!**/src/data/plugins/fixtures/logos",
       "!**/.next",
       "!**/content",
       "!**/.git",

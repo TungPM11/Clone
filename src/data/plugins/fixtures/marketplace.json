@@ -1,0 +1,20 @@
+[
+  {
+    "id": "analytics-kit",
+    "kind": "marketplace",
+    "name": "Analytics Kit",
+    "description": "Product analytics starter.",
+    "serviceKey": "analyticskit",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  },
+  {
+    "id": "auth-kit",
+    "kind": "marketplace",
+    "name": "Auth Kit",
+    "description": "Drop-in authentication.",
+    "serviceKey": "authkit",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "id": "github",
+    "kind": "connector",
+    "name": "GitHub",
+    "description": "Connect a GitHub account.",
+    "serviceKey": "github",
+    "featured": false,
+    "logo": {
+      "light": "/plugin-logos/connector/github.light.svg",
+      "dark": "/plugin-logos/connector/github.dark.svg"
+    }
+  },
+  {
+    "id": "figma",
+    "kind": "connector",
+    "name": "Figma",
+    "description": "Connect a Figma account.",
+    "serviceKey": "figma",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  }
+]
