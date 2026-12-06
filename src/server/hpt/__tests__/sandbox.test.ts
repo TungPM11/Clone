@@ -89,7 +89,7 @@ const sub = (calls: Call[], name: string) =>
   calls.filter((c) => c.args[0] === name);
 
 describe("buildProject (fake docker)", () => {
-  it("creates the container with --network none, --memory 512m, --cpus 1, --pids-limit 256, --cap-drop ALL and no -v bind mounts", async () => {
+  it("creates the container with --pull never, --network none, --memory 512m, --cpus 1, --pids-limit 256, --cap-drop ALL and no -v bind mounts", async () => {
     const { run, calls } = fakeDocker({});
     const result = await buildProject(CHAT_ID, HELLO, { run, buildsDir });
     expect(result.ok).toBe(true);
@@ -102,6 +102,7 @@ describe("buildProject (fake docker)", () => {
     expect(flag("--pids-limit")).toBe("256");
     expect(flag("--cap-drop")).toBe("ALL");
     expect(flag("--security-opt")).toBe("no-new-privileges");
+    expect(flag("--pull")).toBe("never");
     expect(args).toContain("hpt-sandbox=1");
     expect(args.at(-1)).toBe(SANDBOX_IMAGE);
     for (const call of calls) {

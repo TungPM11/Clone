@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useRef, useState } from "react";
+import useSWR from "swr";
 import { WebPreviewNavigationButton } from "@/components/ai-elements/web-preview";
 import {
   Empty,
@@ -47,6 +48,13 @@ const IFRAME_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation";
 
 const SETTLE_MS = 700;
+/** How often to re-check the preview URL while a build is pending. */
+const BUILD_POLL_MS = 1500;
+
+interface PreviewUrlResponse {
+  preview: PreviewTarget | null;
+  building?: boolean;
+}
 
 interface PreviewPanelProps {
   chatId: string;
@@ -73,6 +81,69 @@ function PreviewUnavailable() {
   );
 }
 
+const buildVersion = (target: PreviewTarget | null) =>
+  target ? new URL(target.url).searchParams.get("v") : null;
+
+/**
+ * The preview target, refetched whenever `revision` changes (an assistant
+ * reply finished and the messages were re-synced, or a file was saved in the
+ * code panel) and polled while the server reports a pending build.
+ *
+ * The URL carries `?v=<build version>`. Every fetch also mints a new token,
+ * so the shown target only switches when the build version (or origin)
+ * changes: a successful build reloads the iframe, a poll does not.
+ * `reloadKey` also bumps when a build finishes (e.g. to show a new build
+ * log under an unchanged version) and on manual refresh.
+ */
+function usePreviewTarget(
+  chatId: string,
+  initialTarget: PreviewTarget | null,
+  revision: number,
+) {
+  const [reloadKey, setReloadKey] = useState(0);
+  const { data, mutate } = useSWR(
+    [chatUrls.previewUrl(chatId), revision],
+    ([url]) => requestJson<PreviewUrlResponse>(url),
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      refreshInterval: (latest) => (latest?.building ? BUILD_POLL_MS : 0),
+    },
+  );
+  const latest = data ? data.preview : initialTarget;
+  const building = data?.building ?? false;
+
+  const [target, setTarget] = useState(initialTarget);
+  if (
+    buildVersion(latest) !== buildVersion(target) ||
+    latest?.origin !== target?.origin
+  ) {
+    setTarget(latest);
+  }
+
+  const [wasBuilding, setWasBuilding] = useState(building);
+  if (building !== wasBuilding) {
+    setWasBuilding(building);
+    if (!building) {
+      setReloadKey((key) => key + 1);
+    }
+  }
+
+  const refresh = async () => {
+    try {
+      const fresh = await mutate();
+      if (fresh) {
+        setTarget(fresh.preview);
+      }
+    } catch {
+      // Keep the current URL; reloading it is still worth a try.
+    }
+    setReloadKey((key) => key + 1);
+  };
+
+  return { target, reloadKey, refresh };
+}
+
 export function PreviewPanel({
   chatId,
   target: initialTarget,
@@ -81,16 +152,20 @@ export function PreviewPanel({
 }: PreviewPanelProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const [target, setTarget] = useState(initialTarget);
-  const [reloadKey, setReloadKey] = useState(0);
+  const { target, reloadKey, refresh } = usePreviewTarget(
+    chatId,
+    initialTarget,
+    revision,
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [device, setDevice] = useState<Device>("desktop");
   const [isFullscreen, setIsFullscreen] = useState(false);
   const width = DEVICES.find((option) => option.value === device)?.width;
 
-  const [loadedRevision, setLoadedRevision] = useState(revision);
-  if (revision !== loadedRevision) {
-    setLoadedRevision(revision);
+  const frameKey = `${target?.url ?? ""}#${reloadKey}`;
+  const [loadedFrameKey, setLoadedFrameKey] = useState(frameKey);
+  if (frameKey !== loadedFrameKey) {
+    setLoadedFrameKey(frameKey);
     setIsLoading(true);
   }
 
@@ -98,8 +173,7 @@ export function PreviewPanel({
     if (
       event.origin !== target?.origin ||
       event.source !== iframeRef.current?.contentWindow ||
-      (event.data as { type?: unknown } | null)?.type !==
-        "v0diy-preview-loading"
+      (event.data as { type?: unknown } | null)?.type !== "hpt-preview-loading"
     ) {
       return;
     }
@@ -122,17 +196,9 @@ export function PreviewPanel({
     settleTimerRef.current = setTimeout(() => setIsLoading(false), SETTLE_MS);
   };
 
-  const reload = async () => {
+  const reload = () => {
     setIsLoading(true);
-    try {
-      const { preview } = await requestJson<{ preview: PreviewTarget | null }>(
-        chatUrls.previewUrl(chatId),
-      );
-      setTarget(preview);
-    } catch {
-      // Keep the current URL; reloading it is still worth a try.
-    }
-    setReloadKey((key) => key + 1);
+    refresh();
   };
 
   return (
@@ -206,7 +272,7 @@ export function PreviewPanel({
               style={width ? { maxWidth: width } : undefined}
             >
               <iframe
-                key={`${revision}-${reloadKey}`}
+                key={reloadKey}
                 ref={iframeRef}
                 src={target.url}
                 title="App preview"
@@ -220,9 +286,7 @@ export function PreviewPanel({
               <div className="fade-in absolute inset-0 flex animate-in items-center justify-center bg-background/80 backdrop-blur-sm">
                 <div className="flex items-center gap-2 text-muted-foreground text-xs">
                   <Spinner className="size-3.5" />
-                  {isGenerating
-                    ? "v0 is building your app…"
-                    : "Starting preview…"}
+                  {isGenerating ? "Generating your app…" : "Building preview…"}
                 </div>
               </div>
             )}

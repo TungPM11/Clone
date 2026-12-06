@@ -568,6 +568,9 @@ async function runContainer(
     SANDBOX_LABEL,
     "--label",
     `hpt-chat=${chatId}`,
+    // Never fetch an image from a registry: only the locally built template.
+    "--pull",
+    "never",
     ...CONTAINER_FLAGS,
     SANDBOX_IMAGE,
   ]);

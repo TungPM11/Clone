@@ -1,289 +1,404 @@
 import "server-only";
 
-import { type ChatsGetPreviewResponse, fetchPreview, type V0Client } from "v0";
-import { getChatOwnership } from "@/server/db/queries/chat-ownerships";
-import { createUserV0Client, getUserV0ApiKey } from "@/server/v0/client";
-import { PREVIEW_PATH_PREFIX } from "./origins";
+import { randomBytes } from "node:crypto";
+import { lstat, readFile } from "node:fs/promises";
+import path from "node:path";
+import { getChat, listFiles } from "@/server/db/queries/hpt-store";
+import {
+  type BuildQueue,
+  ensureBuilt,
+  getBuildState,
+  getServedBuildDir,
+} from "@/server/hpt/build-queue";
+import { isPreviewHost, PREVIEW_PATH_PREFIX } from "./origins";
 import { type PreviewTokenPayload, verifyPreviewToken } from "./token";
 
-export const LOADING_SEGMENT = "__v0diy_loading";
+/**
+ * Serves a chat's last good static build (produced by the sandbox) on the
+ * separate preview origin. Generated code is model-authored JavaScript: it is
+ * only ever served on the preview host, under a CSP that blocks network
+ * access, from files resolved strictly inside the build directory.
+ */
 
-const REFRESH_MARGIN_MS = 60_000;
-const MAX_CACHED_PREVIEWS = 500;
+export type PreviewQueue = Pick<
+  BuildQueue,
+  "getBuildState" | "getServedBuildDir" | "ensureBuilt"
+>;
 
-interface CachedPreview {
-  preview: NonNullable<ChatsGetPreviewResponse>;
-  expiresAt: number;
-}
+const defaultQueue: PreviewQueue = {
+  getBuildState,
+  getServedBuildDir,
+  ensureBuilt,
+};
 
-const previewCache = new Map<string, CachedPreview>();
-const trustedHostsByUser = new Set<string>();
+const MAX_LOG_PAGE_CHARS = 8_000;
+const LOADING_MESSAGE = "hpt-preview-loading";
 
-function cacheKey({ userId, chatId }: PreviewTokenPayload): string {
-  return `${userId}:${chatId}`;
-}
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".ico": "image/x-icon",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".wasm": "application/wasm",
+};
 
-function remember(key: string, preview: NonNullable<ChatsGetPreviewResponse>) {
-  previewCache.delete(key);
-  previewCache.set(key, {
-    preview,
-    expiresAt: new Date(preview.expiresAt).getTime(),
-  });
-  if (previewCache.size > MAX_CACHED_PREVIEWS) {
-    const oldest = previewCache.keys().next().value;
-    if (oldest) {
-      previewCache.delete(oldest);
-    }
-  }
-}
-
-function isLocalHostname(hostname: string): boolean {
-  return (
-    hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]"
-  );
-}
-
-async function ensureTrustedPreviewHost(
-  v0: V0Client,
-  userId: string,
-  hostname: string,
-): Promise<void> {
-  const key = `${userId}:${hostname}`;
-  if (isLocalHostname(hostname) || trustedHostsByUser.has(key)) {
-    return;
-  }
-
-  const current = await v0.settings.getPreviewHosts();
-  if (current.error !== undefined || !current.data) {
-    throw new Error("Couldn't read v0's trusted preview hosts");
-  }
-
-  const hosts = current.data.hosts;
-  if (!hosts.some((pattern) => matchesHostPattern(hostname, pattern))) {
-    const updated = await v0.settings.setPreviewHosts({
-      hosts: [...hosts, hostname],
-    });
-    if (updated.error !== undefined) {
-      throw new Error("Couldn't add this site to v0's trusted preview hosts");
-    }
-  }
-  trustedHostsByUser.add(key);
-}
-
-function matchesHostPattern(hostname: string, pattern: string): boolean {
-  const host = hostname.toLowerCase();
-  const value = pattern.toLowerCase();
-
-  if (value.startsWith("**.")) {
-    const suffix = value.slice(3);
-    return host.endsWith(`.${suffix}`);
-  }
-  if (value.startsWith("*.")) {
-    const suffix = value.slice(2);
-    return (
-      host.endsWith(`.${suffix}`) &&
-      !host.slice(0, -suffix.length - 1).includes(".")
-    );
-  }
-  return host === value;
-}
-
-async function loadPreview(
-  payload: PreviewTokenPayload,
-  hostname: string,
-): Promise<ChatsGetPreviewResponse> {
-  const key = cacheKey(payload);
-  const cached = previewCache.get(key);
-  if (cached && cached.expiresAt - Date.now() > REFRESH_MARGIN_MS) {
-    return cached.preview;
-  }
-
-  const ownership = await getChatOwnership(payload.chatId);
-  if (ownership?.user_id !== payload.userId) {
-    throw new PreviewAccessError(404, "This preview no longer exists.");
-  }
-
-  const apiKey = await getUserV0ApiKey(payload.userId);
-  if (!apiKey) {
-    throw new PreviewAccessError(428, "Add your v0 API key to see previews.");
-  }
-
-  const v0 = createUserV0Client(apiKey);
-  await ensureTrustedPreviewHost(v0, payload.userId, hostname);
-
-  const result = await v0.chats.getPreview({ chatId: payload.chatId });
-  if (result.error !== undefined) {
-    throw new PreviewAccessError(
-      result.response?.status === 404 ? 404 : 502,
-      "v0 couldn't load this preview.",
-    );
-  }
-
-  const preview = result.data ?? null;
-  if (preview) {
-    remember(key, preview);
-  } else {
-    previewCache.delete(key);
-  }
-  return preview;
-}
-
-class PreviewAccessError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+/** Same alphabet the sandbox extractor writes; anything else cannot exist. */
+const SAFE_SEGMENT = /^[A-Za-z0-9_.@~+-]+$/;
 
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
 }
 
+/** Headers shared by every response on the preview origin. */
+function baseHeaders(): Record<string, string> {
+  return {
+    "X-Content-Type-Options": "nosniff",
+    "X-Robots-Tag": "noindex, nofollow",
+  };
+}
+
+/**
+ * CSP for the generated app: its own scripts, styles, images and fonts only;
+ * no network (`connect-src 'none'`), only framed by the app origin.
+ */
+function securityHeaders(payload: PreviewTokenPayload): Record<string, string> {
+  return {
+    ...baseHeaders(),
+    "Content-Security-Policy": [
+      "default-src 'self'",
+      "script-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "object-src 'none'",
+      `frame-ancestors ${payload.appOrigin}`,
+    ].join("; "),
+  };
+}
+
+/** CSP for HPT's own status pages: nothing but their nonce'd script. */
+function pageHeaders(payload: PreviewTokenPayload): {
+  nonce: string;
+  headers: Record<string, string>;
+} {
+  const nonce = randomBytes(16).toString("base64");
+  return {
+    nonce,
+    headers: {
+      ...baseHeaders(),
+      "Content-Security-Policy": [
+        "default-src 'none'",
+        `script-src 'nonce-${nonce}'`,
+        "style-src 'unsafe-inline'",
+        "base-uri 'none'",
+        "form-action 'none'",
+        `frame-ancestors ${payload.appOrigin}`,
+      ].join("; "),
+    },
+  };
+}
+
 function htmlPage(body: string, init: ResponseInit, head = ""): Response {
   return new Response(
-    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}<style>html,body{height:100%;margin:0}body{display:flex;align-items:center;justify-content:center;font:13px system-ui,sans-serif;color:#737373;background:#fafafa}@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#a3a3a3}}</style></head><body>${body}</body></html>`,
+    `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}<style>html,body{height:100%;margin:0}body{display:flex;flex-direction:column;align-items:center;justify-content:center;font:13px system-ui,sans-serif;color:#737373;background:#fafafa}pre{box-sizing:border-box;max-width:100%;max-height:70vh;overflow:auto;margin:12px;padding:12px;border-radius:6px;background:#f0f0f0;color:#333;font:12px ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#a3a3a3}pre{background:#171717;color:#d4d4d4}}</style></head><body>${body}</body></html>`,
     {
       ...init,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "no-store",
+        ...baseHeaders(),
         ...init.headers,
       },
     },
   );
 }
 
-function loadingPage(payload: PreviewTokenPayload, returnTo: string): Response {
+/** Shown while the first build runs; reloads itself until the build is up. */
+function loadingPage(payload: PreviewTokenPayload): Response {
+  const { nonce, headers } = pageHeaders(payload);
   const origin = JSON.stringify(payload.appOrigin).replaceAll("<", "\\u003c");
-  const notify = `<script>const n=()=>parent.postMessage({type:"v0diy-preview-loading"},${origin});n();setInterval(n,500)</script>`;
+  const notify = `<script nonce="${nonce}">const n=()=>parent.postMessage({type:"${LOADING_MESSAGE}"},${origin});n();setInterval(n,500)</script>`;
   return htmlPage(
-    "Starting preview…",
-    { headers: securityHeaders(payload) },
-    `<meta http-equiv="refresh" content="2;url=${escapeHtml(returnTo)}">${notify}`,
+    "Building preview…",
+    { headers },
+    `<meta http-equiv="refresh" content="2">${notify}`,
   );
 }
 
-function securityHeaders(payload: PreviewTokenPayload): Record<string, string> {
-  return {
-    "Content-Security-Policy": `frame-ancestors ${payload.appOrigin}`,
-    "X-Robots-Tag": "noindex, nofollow",
-  };
+function failedPage(payload: PreviewTokenPayload, log: string): Response {
+  const text =
+    log.length > MAX_LOG_PAGE_CHARS
+      ? `…${log.slice(log.length - MAX_LOG_PAGE_CHARS)}`
+      : log;
+  return htmlPage(
+    `<p>The build failed. Ask for a fix in the chat.</p><pre>${escapeHtml(text || "No build output.")}</pre>`,
+    { headers: pageHeaders(payload).headers },
+  );
 }
 
-function getPublicUrl(request: Request): URL {
-  const url = new URL(request.url);
-  const host =
-    request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-  if (host) {
-    url.host = host;
+function nothingPage(payload: PreviewTokenPayload): Response {
+  return htmlPage("Nothing to preview yet. Describe an app in the chat.", {
+    headers: pageHeaders(payload).headers,
+  });
+}
+
+const notFound = (payload?: PreviewTokenPayload) =>
+  new Response("Not found", {
+    status: 404,
+    headers: {
+      "Content-Type": "text/plain; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...(payload ? securityHeaders(payload) : baseHeaders()),
+    },
+  });
+
+/**
+ * Turns the route's path segments into safe relative segments, or null.
+ * Each segment is percent-decoded once; after that only the characters the
+ * sandbox extractor can write are allowed (no `/`, `\`, NUL, `:` or `%`),
+ * and `.`/`..` are rejected.
+ */
+function safeSegments(segments: string[]): string[] | null {
+  const out: string[] = [];
+  for (const [index, raw] of segments.entries()) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+    if (segment === "" && index === segments.length - 1) {
+      continue; // trailing slash
+    }
+    if (
+      segment === "." ||
+      segment === ".." ||
+      segment.length > 255 ||
+      !SAFE_SEGMENT.test(segment)
+    ) {
+      return null;
+    }
+    out.push(segment);
   }
-  const protocol = request.headers.get("x-forwarded-proto");
-  if (protocol) {
-    url.protocol = `${protocol}:`;
+  return out;
+}
+
+/**
+ * Resolves segments to a regular file strictly inside `root`. Every path
+ * component is `lstat`ed: symlinks and junctions are never followed.
+ */
+async function resolveFile(
+  root: string,
+  segments: string[],
+): Promise<string | null> {
+  if (segments.length === 0) {
+    return null;
   }
-  return url;
+  const base = path.resolve(root);
+  const target = path.resolve(base, ...segments);
+  const relative = path.relative(base, target);
+  if (
+    relative === "" ||
+    relative.startsWith("..") ||
+    path.isAbsolute(relative)
+  ) {
+    return null;
+  }
+  let current = base;
+  for (const [index, segment] of segments.entries()) {
+    current = path.join(current, segment);
+    try {
+      const stat = await lstat(current);
+      if (stat.isSymbolicLink()) {
+        return null;
+      }
+      const last = index === segments.length - 1;
+      if (last ? !stat.isFile() : !stat.isDirectory()) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return current;
+}
+
+/** Makes the build's relative asset URLs resolve under the token. */
+function withBase(html: string, basePath: string): string {
+  const tag = `<base href="${escapeHtml(`${basePath}/`)}">`;
+  const head = /<head(\s[^>]*)?>/i.exec(html);
+  if (!head) {
+    return `${tag}${html}`;
+  }
+  const end = head.index + head[0].length;
+  return `${html.slice(0, end)}${tag}${html.slice(end)}`;
+}
+
+function cacheControlFor(segments: string[], isIndex: boolean): string {
+  if (isIndex) {
+    return "no-store";
+  }
+  // Vite's content-hashed output.
+  if (segments[0] === "assets") {
+    return "public, max-age=31536000, immutable";
+  }
+  return "no-cache";
+}
+
+async function serveFile(
+  request: Request,
+  payload: PreviewTokenPayload,
+  buildDir: string,
+  segments: string[],
+  basePath: string,
+): Promise<Response> {
+  const safe = safeSegments(segments);
+  if (!safe) {
+    return notFound(payload);
+  }
+  let file = await resolveFile(buildDir, safe);
+  let served = safe;
+  if (!(file || (safe.at(-1) ?? "").includes("."))) {
+    served = ["index.html"]; // SPA fallback for extensionless routes
+    file = await resolveFile(buildDir, served);
+  }
+  if (!file) {
+    return notFound(payload);
+  }
+
+  const ext = path.extname(file).toLowerCase();
+  let body: Buffer;
+  try {
+    body = await readFile(file);
+  } catch {
+    return notFound(payload); // e.g. pruned between resolve and read
+  }
+  if (ext === ".html") {
+    body = Buffer.from(withBase(body.toString("utf8"), basePath), "utf8");
+  }
+
+  const isIndex = served.length === 1 && served[0] === "index.html";
+  return new Response(request.method === "HEAD" ? null : new Uint8Array(body), {
+    status: 200,
+    headers: {
+      "Content-Type": CONTENT_TYPES[ext] ?? "application/octet-stream",
+      "Content-Length": String(body.length),
+      "Cache-Control": cacheControlFor(served, isIndex),
+      ...securityHeaders(payload),
+    },
+  });
+}
+
+/** true = owner, false = someone else's chat, null = no such chat. */
+async function ownsChat(payload: PreviewTokenPayload): Promise<boolean | null> {
+  try {
+    const chat = await getChat(payload.chatId);
+    return chat ? chat.user_id === payload.userId : null;
+  } catch {
+    return null; // e.g. not a uuid (an old v0 chat id)
+  }
+}
+
+async function hasFiles(chatId: string): Promise<boolean> {
+  try {
+    return (await listFiles(chatId)).files.length > 0;
+  } catch (error) {
+    console.error("Preview: could not list files:", error);
+    return false;
+  }
 }
 
 export async function proxyPreviewRequest(
   request: Request,
   token: string,
   path: string[],
+  deps: { queue?: PreviewQueue } = {},
 ): Promise<Response> {
+  const queue = deps.queue ?? defaultQueue;
+
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method not allowed", {
+      status: 405,
+      headers: { Allow: "GET, HEAD", ...baseHeaders() },
+    });
+  }
+  // Defense in depth (the proxy middleware checks this too): generated code
+  // must never be served from the app origin.
+  if (!isPreviewHost(request.headers.get("host"))) {
+    return notFound();
+  }
+
   const payload = verifyPreviewToken(token);
   if (!payload) {
     return htmlPage(
       "This preview link expired. Reload the chat to get a new one.",
-      {
-        status: 403,
-      },
+      { status: 403 },
     );
   }
 
-  const basePath = `${PREVIEW_PATH_PREFIX}/${token}`;
-  const url = getPublicUrl(request);
-
-  if (path[0] === LOADING_SEGMENT) {
-    const requested = url.searchParams.get("returnTo") ?? basePath;
-    const returnTo =
-      requested === basePath || requested.startsWith(`${basePath}/`)
-        ? requested
-        : basePath;
-    return loadingPage(payload, returnTo);
+  const owner = await ownsChat(payload);
+  if (owner === null) {
+    return htmlPage("This preview no longer exists.", {
+      status: 404,
+      headers: pageHeaders(payload).headers,
+    });
   }
-
-  let preview: ChatsGetPreviewResponse;
-  try {
-    preview = await loadPreview(payload, url.hostname);
-  } catch (error) {
-    if (error instanceof PreviewAccessError) {
-      return htmlPage(escapeHtml(error.message), {
-        status: error.status,
-        headers: securityHeaders(payload),
-      });
-    }
-    console.error("Preview proxy error:", error);
-    return htmlPage("The preview couldn't be loaded. Try refreshing.", {
-      status: 502,
-      headers: securityHeaders(payload),
+  if (!owner) {
+    return htmlPage("You don't have access to this preview.", {
+      status: 403,
+      headers: pageHeaders(payload).headers,
     });
   }
 
-  const fallbackUrl = new URL(`${basePath}/${LOADING_SEGMENT}`, url.origin);
-  fallbackUrl.searchParams.set("returnTo", url.pathname + url.search);
+  const { chatId } = payload;
+  const buildDir = queue.getServedBuildDir(chatId);
+  if (buildDir) {
+    const basePath = `${PREVIEW_PATH_PREFIX}/${token}`;
+    return serveFile(request, payload, buildDir, path, basePath);
+  }
 
-  const upstream = await fetchPreview({
-    request,
-    preview,
-    path,
-    fallbackUrl,
-    onPreviewRefresh: () => {
-      previewCache.delete(cacheKey(payload));
-    },
+  const state = queue.getBuildState(chatId);
+  if (state.status === "building") {
+    return loadingPage(payload);
+  }
+  if (state.status === "failed") {
+    return failedPage(payload, state.log ?? "");
+  }
+  // Idle: nothing built in this process yet (new chat or server restart).
+  if (!(await hasFiles(chatId))) {
+    return nothingPage(payload);
+  }
+  queue.ensureBuilt(chatId).catch((error: unknown) => {
+    console.error("Preview: ensureBuilt failed:", error);
   });
-
-  const response = new Response(upstream.body, upstream);
-  rewriteLocation(response, basePath, preview?.url);
-  for (const [name, value] of Object.entries(securityHeaders(payload))) {
-    response.headers.append(name, value);
-  }
-  return response;
-}
-
-function rewriteLocation(
-  response: Response,
-  basePath: string,
-  previewUrl: string | undefined,
-): void {
-  const location = response.headers.get("location");
-  if (!location) {
-    return;
-  }
-
-  if (location.startsWith("/") && !location.startsWith("//")) {
-    if (!location.startsWith(`${basePath}/`) && location !== basePath) {
-      response.headers.set("location", `${basePath}${location}`);
-    }
-    return;
-  }
-
-  if (!previewUrl) {
-    return;
-  }
-  try {
-    const target = new URL(location);
-    if (target.origin === new URL(previewUrl).origin) {
-      response.headers.set(
-        "location",
-        `${basePath}${target.pathname}${target.search}${target.hash}`,
-      );
-    }
-  } catch {
-    // Not a URL we can map; leave it as is.
-  }
+  return loadingPage(payload);
 }

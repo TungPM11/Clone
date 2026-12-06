@@ -1,6 +1,7 @@
 import "server-only";
 
 import { headers } from "next/headers";
+import { getBuildState } from "@/server/hpt/build-queue";
 import { getPreviewOrigin, PREVIEW_PATH_PREFIX } from "./origins";
 import { createPreviewToken } from "./token";
 
@@ -25,8 +26,15 @@ export async function getAppOrigin(): Promise<string> {
   return new URL(`${protocol}://${host}`).origin;
 }
 
+const currentVersion = (chatId: string) => getBuildState(chatId).version;
+
+/**
+ * Preview targets for a user's chats. The URL carries `?v=<build version>`
+ * so a new successful build changes the iframe `src` (and reloads it).
+ */
 export async function createChatPreviewTargets(
   userId: string,
+  getVersion: (chatId: string) => number = currentVersion,
 ): Promise<((chatId: string) => ChatPreviewTarget) | null> {
   const appOrigin = await getAppOrigin();
   const previewOrigin = getPreviewOrigin(appOrigin);
@@ -38,7 +46,7 @@ export async function createChatPreviewTargets(
   return (chatId) => {
     const token = createPreviewToken({ chatId, userId, appOrigin });
     return {
-      url: `${previewOrigin}${PREVIEW_PATH_PREFIX}/${token}`,
+      url: `${previewOrigin}${PREVIEW_PATH_PREFIX}/${token}?v=${getVersion(chatId)}`,
       origin: previewOrigin,
     };
   };
