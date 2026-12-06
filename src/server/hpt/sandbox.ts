@@ -2,8 +2,19 @@ import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdir, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { sanitizeFilePath } from "./file-block-parser";
-import { MAX_FILE_BYTES, MAX_FILES, MAX_PATH_LENGTH } from "./limits";
+import {
+  type ProjectFile,
+  parentDirs,
+  partitionProjectFiles,
+  type SkippedFile,
+  splitUstarName,
+  WINDOWS_RESERVED,
+} from "./project-files";
+
+export {
+  type ProjectFile,
+  validateProjectFiles,
+} from "./project-files";
 
 /**
  * Network-less build sandbox.
@@ -49,11 +60,10 @@ export type DockerRunner = (
   opts?: { input?: Buffer; signal?: AbortSignal },
 ) => Promise<{ code: number; stdout: Buffer; stderr: Buffer }>;
 
+/** On success, `log` lists stored files the build had to leave out, if any. */
 export type BuildResult =
-  | { ok: true; outDir: string }
+  | { ok: true; outDir: string; log?: string }
   | { ok: false; log: string };
-
-export type ProjectFile = { path: string; content: string };
 
 const ignore = () => undefined;
 
@@ -104,162 +114,12 @@ export const defaultDockerRunner: DockerRunner = (args, opts) =>
   });
 
 // ---------------------------------------------------------------------------
-// Path validation (last line of defense before files enter the container)
-// ---------------------------------------------------------------------------
-
-/** Top-level directories the model may write; everything else is template. */
-const ALLOWED_ROOTS = new Set(["src", "public"]);
-/**
- * Template files inside the allowed roots (compared lower-case). The entry
- * and stylesheet use names models do not pick, so a model's own
- * `src/main.tsx` / `src/index.css` are ordinary (unused unless imported).
- */
-const PROTECTED_FILES = new Set([
-  "src/hpt-entry.tsx",
-  "src/hpt-tailwind.css",
-  "public/index.html",
-]);
-const SEGMENT = /^[A-Za-z0-9_.@-]+$/;
-const FORBIDDEN_SEGMENTS = new Set(["node_modules", ".git"]);
-/** Windows device names: build output (incl. public/) lands on the host. */
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i;
-const TAR_NAME_MAX = 100;
-const TAR_PREFIX_MAX = 155;
-
-function segmentError(segment: string): string | null {
-  if (segment === "" || segment === "." || segment === "..") {
-    return "empty, '.' or '..' path segment";
-  }
-  if (!SEGMENT.test(segment)) {
-    return "path segments may only use letters, digits and _ . @ -";
-  }
-  if (FORBIDDEN_SEGMENTS.has(segment.toLowerCase())) {
-    return `'${segment}' is not allowed in a path`;
-  }
-  if (WINDOWS_RESERVED.test(segment) || segment.endsWith(".")) {
-    return `'${segment}' is not a portable file name`;
-  }
-  return null;
-}
-
-function pathError(p: string): string | null {
-  if (typeof p !== "string") {
-    return "path is not a string";
-  }
-  if (p.length === 0 || p.length > MAX_PATH_LENGTH) {
-    return `path must be 1-${MAX_PATH_LENGTH} characters`;
-  }
-  // Must already be canonical: the parser's sanitizer would not change it.
-  if (sanitizeFilePath(p) !== p) {
-    return "path is not a safe, normalized relative path";
-  }
-  const segments = p.split("/");
-  for (const segment of segments) {
-    const error = segmentError(segment);
-    if (error) {
-      return error;
-    }
-  }
-  const root = segments[0] ?? "";
-  if (!ALLOWED_ROOTS.has(root) || segments.length < 2) {
-    return "files must live under src/ or public/";
-  }
-  if (PROTECTED_FILES.has(p.toLowerCase())) {
-    return "this file belongs to the sandbox template";
-  }
-  // createTar writes a header for the file and for every parent `dir/`.
-  const headers = [p, ...parentDirs(p).map((d) => `${d}/`)];
-  if (headers.some((h) => splitUstarName(h) === null)) {
-    return "path does not fit a tar header (directory or file name too long)";
-  }
-  return null;
-}
-
-/**
- * Checks every rule a model-supplied file must satisfy before it is tarred
- * into the sandbox. Allowlist: canonical relative paths under `src/` or
- * `public/` (segments `[A-Za-z0-9_.@-]+`), minus template files.
- */
-export function validateProjectFiles(
-  files: readonly ProjectFile[],
-): { ok: true } | { ok: false; error: string } {
-  if (files.length > MAX_FILES) {
-    return {
-      ok: false,
-      error: `Too many files: ${files.length} (max ${MAX_FILES}).`,
-    };
-  }
-  const seen = new Set<string>();
-  for (const file of files) {
-    const error = fileError(file, seen);
-    if (error) {
-      return { ok: false, error };
-    }
-    seen.add(file.path.toLowerCase());
-  }
-  const conflict = [...seen].find((key) =>
-    parentDirs(key).some((d) => seen.has(d)),
-  );
-  if (conflict) {
-    return {
-      ok: false,
-      error: `File path ${JSON.stringify(conflict)} is inside a path that is also a file.`,
-    };
-  }
-  return { ok: true };
-}
-
-function fileError(file: ProjectFile, seen: Set<string>): string | null {
-  const shown = JSON.stringify(String(file.path).slice(0, 250));
-  const error = pathError(file.path);
-  if (error) {
-    return `Invalid file path ${shown}: ${error}.`;
-  }
-  if (typeof file.content !== "string") {
-    return `File ${shown} has no text content.`;
-  }
-  const bytes = Buffer.byteLength(file.content, "utf8");
-  if (bytes > MAX_FILE_BYTES) {
-    return `File ${shown} is too large: ${bytes} bytes (max ${MAX_FILE_BYTES}).`;
-  }
-  // Case-insensitive: the output is written to a (Windows) host filesystem.
-  if (seen.has(file.path.toLowerCase())) {
-    return `Duplicate file path ${shown}.`;
-  }
-  return null;
-}
-
-/** `a/b/c` -> [`a`, `a/b`] */
-function parentDirs(p: string): string[] {
-  const parts = p.split("/");
-  return parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
-}
-
-// ---------------------------------------------------------------------------
 // Minimal ustar writer / reader
 // ---------------------------------------------------------------------------
 
 const BLOCK = 512;
 const TAR_UID = 1000; // `node` user in the sandbox image
 const TAR_MTIME = 1_700_000_000; // fixed: deterministic archives
-
-function splitUstarName(p: string): { name: string; prefix: string } | null {
-  if (Buffer.byteLength(p) <= TAR_NAME_MAX) {
-    return { name: p, prefix: "" };
-  }
-  for (let i = p.indexOf("/"); i !== -1; i = p.indexOf("/", i + 1)) {
-    const prefix = p.slice(0, i);
-    const name = p.slice(i + 1);
-    if (
-      Buffer.byteLength(prefix) <= TAR_PREFIX_MAX &&
-      Buffer.byteLength(name) <= TAR_NAME_MAX &&
-      name !== ""
-    ) {
-      return { name, prefix };
-    }
-  }
-  return null;
-}
 
 function octal(value: number, width: number): string {
   return `${value.toString(8).padStart(width - 1, "0")}\0`;
@@ -465,6 +325,10 @@ type Step = (
 /**
  * Builds the project in a fresh, network-less container and returns the
  * directory with the static output, or the build log on failure.
+ *
+ * Stored files that break the project rules (`project-files.ts`; e.g. saved
+ * before those rules applied at file-end) are left out and listed in the
+ * log, so one bad file never blocks every later build of the chat.
  */
 export async function buildProject(
   chatId: string,
@@ -476,21 +340,41 @@ export async function buildProject(
     buildsDir?: string;
   } = {},
 ): Promise<BuildResult> {
-  const run = deps.run ?? defaultDockerRunner;
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-  const buildsDir = deps.buildsDir ?? defaultBuildsDir();
-
   if (typeof chatId !== "string" || !SAFE_ID.test(chatId)) {
     return { ok: false, log: "Build aborted: invalid chat id." };
   }
-  const valid = validateProjectFiles(files);
-  if (!valid.ok) {
-    return { ok: false, log: `Build aborted: ${valid.error}` };
+  const { valid, skipped } = partitionProjectFiles(files);
+  const notes = skippedNotes(skipped);
+  if (valid.length === 0) {
+    return {
+      ok: false,
+      log: tail(
+        `Build aborted: there are no files the sandbox can build.\n${notes}`,
+      ),
+    };
   }
-  const tar = packageFiles(files);
+  const tar = packageFiles(valid);
   if (typeof tar === "string") {
     return { ok: false, log: tail(tar) };
   }
+  const result = await runBuild(chatId, tar, deps);
+  if (!notes) {
+    return result;
+  }
+  return result.ok
+    ? { ...result, log: tail(notes) }
+    : { ok: false, log: tail(`${notes}\n\n${result.log}`) };
+}
+
+/** Runs one validated, packaged build in a fresh container. */
+async function runBuild(
+  chatId: string,
+  tar: Buffer,
+  deps: { run?: DockerRunner; timeoutMs?: number; buildsDir?: string },
+): Promise<BuildResult> {
+  const run = deps.run ?? defaultDockerRunner;
+  const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const buildsDir = deps.buildsDir ?? defaultBuildsDir();
 
   const buildId = `${Date.now()}-${randomBytes(4).toString("hex")}`;
   const name = `hpt-build-${chatId}-${buildId}`;
@@ -535,6 +419,14 @@ export async function buildProject(
     // container behind. `rm -f` of a name that does not exist is harmless.
     await removeContainer(run, name);
   }
+}
+
+function skippedNotes(skipped: readonly SkippedFile[]): string {
+  if (skipped.length === 0) {
+    return "";
+  }
+  const lines = skipped.map((s) => `- ${s.error}`);
+  return `Skipped ${skipped.length} file(s) the sandbox cannot build (delete or rename them):\n${lines.join("\n")}`;
 }
 
 /** The input tar, or an error log. Never throws, never calls docker. */

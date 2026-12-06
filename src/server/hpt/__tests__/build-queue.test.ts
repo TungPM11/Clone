@@ -346,6 +346,24 @@ describe("build queue", () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it("keeps the log of a successful build that skipped stored files", async () => {
+    const builds = manualBuilds();
+    builds.build.mockImplementation(async (chatId: string) => ({
+      ok: true,
+      outDir: makeOutDir(chatId),
+      log: "Skipped 1 file(s): package.json",
+    }));
+    const queue = queueWith({ build: builds.build });
+
+    queue.requestBuild(A);
+    await advance(500);
+    expect(queue.getBuildState(A)).toEqual({
+      status: "ready",
+      version: 1,
+      log: "Skipped 1 file(s): package.json",
+    });
+  });
+
   it("ensureBuilt builds from stored files when there is no good build", async () => {
     const builds = manualBuilds();
     const queue = queueWith({ build: builds.build });

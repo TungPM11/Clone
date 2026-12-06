@@ -193,7 +193,8 @@ export function createBuildQueue(
         e.goodDir = result.outDir;
         e.version += 1;
         e.status = "ready";
-        e.log = undefined;
+        // Lists stored files the build left out, if any.
+        e.log = optionalLog(result.log, deps.buildsDir);
         prune(chatId, result.outDir); // never rejects
       } else {
         e.status = "failed";
@@ -370,6 +371,13 @@ async function sweepContainers(run: DockerRunner): Promise<void> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function optionalLog(
+  log: string | undefined,
+  buildsDir: string,
+): string | undefined {
+  return log === undefined ? undefined : cleanLog(log, buildsDir);
 }
 
 /** Removes host paths and keeps the last MAX_BUILD_LOG_CHARS characters. */

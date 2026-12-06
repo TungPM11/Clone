@@ -16,6 +16,7 @@ import { HttpError } from "@/server/http/errors";
 import { createFileBlockParser, type ParserEvent } from "./file-block-parser";
 import { acquireGeneration } from "./generation-registry";
 import { type ChatTurn, getContextChars, streamModel } from "./model";
+import { admitFileError } from "./project-files";
 import { buildTurns, MAX_HISTORY_MESSAGES } from "./prompt";
 import { type HptStreamEvent, partsDelta } from "./stream-encoder";
 
@@ -159,6 +160,17 @@ class ReplyState {
   }
 
   private async endFile(path: string, content: string): Promise<void> {
+    // The same rules as the sandbox build: a file it would refuse is never
+    // stored (it would break every later build of the chat).
+    const rejected = admitFileError({ path, content }, [...this.known]);
+    if (rejected) {
+      if (this.open?.path === path) {
+        this.removeOpen();
+      }
+      this.addText(`\n\nNot saved: ${rejected}\n\n`);
+      this.dirty = true;
+      return;
+    }
     await upsertFiles(this.chatId, [{ path, content }]);
     this.known.add(path);
     this.saved += 1;

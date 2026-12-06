@@ -271,6 +271,72 @@ describe("files", () => {
     expect((await listFiles(chat.id)).files).toEqual([]);
   });
 
+  it("PATCH files repairs a project that already holds an unbuildable stored file", async () => {
+    const chat = await createChat(userId);
+    await replaceFiles(chat.id, [
+      { path: "src/App.tsx", content: "old" },
+      { path: "package.json", content: "{}" },
+    ]);
+    const paths = async () =>
+      (await listFiles(chat.id)).files.map((f) => [f.path, f.content]);
+
+    // Saving a valid file works; the pre-existing invalid one is tolerated.
+    const save = await patchFiles(
+      json("PATCH", { files: [{ path: "src/App.tsx", content: "new" }] }),
+      ctx(chat.id),
+    );
+    expect(save.status).toBe(200);
+    expect(await paths()).toEqual([
+      ["package.json", "{}"],
+      ["src/App.tsx", "new"],
+    ]);
+
+    // Writing to the invalid path is still rejected.
+    const write = await patchFiles(
+      json("PATCH", { files: [{ path: "package.json", content: "{ }" }] }),
+      ctx(chat.id),
+    );
+    expect(write.status).toBe(400);
+    expect((await write.json()).message).toMatch(/invalid file path/i);
+
+    // A new invalid path is rejected and stores nothing.
+    const added = await patchFiles(
+      json("PATCH", {
+        files: [
+          { path: "src/App.tsx", content: "newer" },
+          { path: "index.html", content: "x" },
+        ],
+      }),
+      ctx(chat.id),
+    );
+    expect(added.status).toBe(400);
+    expect(await paths()).toEqual([
+      ["package.json", "{}"],
+      ["src/App.tsx", "new"],
+    ]);
+
+    // Deleting the invalid file is allowed.
+    const removed = await patchFiles(
+      json("PATCH", { files: [{ path: "package.json", content: null }] }),
+      ctx(chat.id),
+    );
+    expect(removed.status).toBe(200);
+    expect(await paths()).toEqual([["src/App.tsx", "new"]]);
+  });
+
+  it("PATCH files rejects a new path differing only in case from a stored file", async () => {
+    const chat = await createChat(userId);
+    await replaceFiles(chat.id, [{ path: "src/App.tsx", content: "a" }]);
+    const res = await patchFiles(
+      json("PATCH", { files: [{ path: "src/app.tsx", content: "b" }] }),
+      ctx(chat.id),
+    );
+    expect(res.status).toBe(400);
+    expect((await listFiles(chat.id)).files.map((f) => f.path)).toEqual([
+      "src/App.tsx",
+    ]);
+  });
+
   it("PATCH files on another user's chat returns 403", async () => {
     const chat = await createChat(await createTestUser());
     const res = await patchFiles(

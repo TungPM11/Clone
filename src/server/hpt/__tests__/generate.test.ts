@@ -19,6 +19,7 @@ import {
 } from "@/test/fake-model-server";
 import { generateReply } from "../generate";
 import { acquireGeneration, stopGeneration } from "../generation-registry";
+import { MAX_FILES } from "../limits";
 import { type ChatTurn, streamModel } from "../model";
 import { EDIT_REMINDER } from "../prompt";
 import type { HptStreamEvent } from "../stream-encoder";
@@ -351,13 +352,102 @@ describe("generateReply", () => {
     expect(row.content).not.toContain("pwned");
   });
 
+  it("files the sandbox cannot build are rejected at file-end, not stored, with a note in the prose", async () => {
+    const onFilesChanged = vi.fn();
+    const reply = `Here you go.\n${block("package.json", '{"name":"x"}')}${block(
+      "index.html",
+      "<html></html>",
+    )}${block("src/App.tsx", "ok")}All set.`;
+
+    const events = await collect(
+      generateReply(
+        { chatId, message: "Build" },
+        { streamModel: fakeModel(chunked(reply, 11)), onFilesChanged },
+      ),
+    );
+
+    expect(await fileMap()).toEqual({ "src/App.tsx": "ok\n" });
+    const row = await assistantRow();
+    expect(row.status).toBe("done");
+    expect(fileEdits(row.parts as Parts).map((p) => p.path)).toEqual([
+      "src/App.tsx",
+    ]);
+    expect(clientParts(events)).toEqual(row.parts);
+    expect(row.content).toContain("Here you go.");
+    expect(row.content).toContain("All set.");
+    expect(row.content).toMatch(/not saved.*package\.json/i);
+    expect(row.content).toMatch(/not saved.*index\.html/i);
+    expect(events.some((e) => e.object === "error")).toBe(false);
+    expect(onFilesChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("a path differing only in letter case from a stored file is rejected", async () => {
+    await upsertFiles(chatId, [{ path: "src/App.tsx", content: "good" }]);
+    const onFilesChanged = vi.fn();
+
+    await collect(
+      generateReply(
+        { chatId, message: "Edit" },
+        {
+          streamModel: fakeModel([block("src/app.tsx", "clash")]),
+          onFilesChanged,
+        },
+      ),
+    );
+
+    expect(await fileMap()).toEqual({ "src/App.tsx": "good" });
+    const row = await assistantRow();
+    expect(row.status).toBe("done");
+    expect(fileEdits(row.parts as Parts)).toEqual([]);
+    expect(row.content).toMatch(/not saved.*src\/app\.tsx/i);
+    expect(onFilesChanged).not.toHaveBeenCalled();
+  });
+
+  it("enforces MAX_FILES for the whole project across replies, updates still work", async () => {
+    await upsertFiles(
+      chatId,
+      Array.from({ length: MAX_FILES - 1 }, (_, i) => ({
+        path: `src/f${i}.ts`,
+        content: "x",
+      })),
+    );
+
+    await collect(
+      generateReply(
+        { chatId, message: "More" },
+        {
+          streamModel: fakeModel([
+            block("src/last.ts", "1"),
+            block("src/over.ts", "2"),
+            block("src/f0.ts", "updated"),
+          ]),
+        },
+      ),
+    );
+
+    const files = await fileMap();
+    expect(Object.keys(files)).toHaveLength(MAX_FILES);
+    expect(files["src/last.ts"]).toBe("1\n");
+    expect(files["src/over.ts"]).toBeUndefined();
+    expect(files["src/f0.ts"]).toBe("updated\n");
+    const row = await assistantRow();
+    expect(fileEdits(row.parts as Parts).map((p) => p.path)).toEqual([
+      "src/last.ts",
+      "src/f0.ts",
+    ]);
+    expect(row.content).toMatch(/not saved.*too many files/i);
+  });
+
   it("onFilesChanged is called once when at least one file was saved, never when none were", async () => {
     const saved = vi.fn();
     await collect(
       generateReply(
         { chatId, message: "two files" },
         {
-          streamModel: fakeModel([block("a.ts", "1"), block("b.ts", "2")]),
+          streamModel: fakeModel([
+            block("src/a.ts", "1"),
+            block("src/b.ts", "2"),
+          ]),
           onFilesChanged: saved,
         },
       ),

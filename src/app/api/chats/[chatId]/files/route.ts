@@ -3,7 +3,10 @@ import { updateFilesBodySchema } from "@/server/chats/schemas";
 import { listFiles, replaceFiles } from "@/server/db/queries/hpt-store";
 import { requestBuild } from "@/server/hpt/build-queue";
 import { acquireGeneration } from "@/server/hpt/generation-registry";
-import { type ProjectFile, validateProjectFiles } from "@/server/hpt/sandbox";
+import {
+  type ProjectFile,
+  partitionProjectFiles,
+} from "@/server/hpt/project-files";
 import { badRequestError } from "@/server/http/errors";
 import { parseJsonBody } from "@/server/http/request";
 import { handleRoute } from "@/server/http/route";
@@ -21,8 +24,11 @@ export const GET = handleRoute(
 
 /**
  * Applies the submitted edits on top of the stored files (`content: null`
- * deletes a file), validates the resulting project with the sandbox rules and
- * only then stores it. A violation stores nothing. Holds the chat's generation
+ * deletes a file), checks every written file with the sandbox's project rules
+ * (`project-files.ts`) and only then stores the project. A written file that
+ * breaks them stores nothing (400). Stored files that already break them
+ * (saved before the rules applied) do not block a save and can be deleted;
+ * the build leaves them out. Holds the chat's generation
  * slot meanwhile, so it never races a reply writing files (409 while busy).
  */
 export const PATCH = handleRoute(
@@ -69,13 +75,17 @@ async function mergeAndStore(
     }
   }
 
+  // Map order: stored files first (edits in place), new files last, so a
+  // new file is the one that counts as over the limit or as a case clash.
   const project: ProjectFile[] = [...next].map(([path, content]) => ({
     path,
     content,
   }));
-  const checked = validateProjectFiles(project);
-  if (!checked.ok) {
-    throw badRequestError(checked.error);
+  const rejected = partitionProjectFiles(project).skipped.find(
+    (file) => edits.get(file.path) != null,
+  );
+  if (rejected) {
+    throw badRequestError(rejected.error);
   }
 
   await replaceFiles(chatId, project);

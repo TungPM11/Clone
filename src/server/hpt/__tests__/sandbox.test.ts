@@ -271,28 +271,51 @@ describe("buildProject (fake docker)", () => {
     expect(existsSync(path.join(buildsDir, CHAT_ID, "escape.txt"))).toBe(false);
   });
 
-  it('a file path containing ".." aborts before docker create is called', async () => {
+  it('a stored file with a ".." path is skipped (never tarred), the rest builds and the log lists it', async () => {
     const { run, calls } = fakeDocker({});
     const result = await buildProject(
       CHAT_ID,
-      [...HELLO, { path: "src/../../etc/x.ts", content: "" }],
+      [...HELLO, { path: "src/../../etc/x.ts", content: "evil" }],
       { run, buildsDir },
     );
     expect(result).toEqual({
-      ok: false,
+      ok: true,
+      outDir: expect.any(String),
       log: expect.stringContaining("src/../../etc/x.ts"),
     });
-    expect(calls).toHaveLength(0);
+    const cpIn = calls.find((c) => c.args[0] === "cp" && c.args[1] === "-");
+    const entries = parseTar(cpIn?.input ?? Buffer.alloc(0));
+    expect(entries.filter((e) => e.type === "file").map((e) => e.path)).toEqual(
+      ["src/App.tsx"],
+    );
   });
 
-  it("a directory segment too long for a tar header aborts before docker create (no throw)", async () => {
+  it("pre-existing unbuildable stored files (package.json, case clash) do not abort the build", async () => {
     const { run, calls } = fakeDocker({});
-    const bad = `src/${"a".repeat(100)}/a.ts`;
     const result = await buildProject(
       CHAT_ID,
-      [...HELLO, { path: bad, content: "" }],
+      [
+        ...HELLO,
+        { path: "package.json", content: "{}" },
+        { path: "src/app.tsx", content: "clash" },
+      ],
       { run, buildsDir },
     );
+    expect(result.ok).toBe(true);
+    const log = (result as { log?: string }).log ?? "";
+    expect(log).toMatch(/skipped/i);
+    expect(log).toContain("package.json");
+    expect(log).toContain("src/app.tsx");
+    expect(sub(calls, "create")).toHaveLength(1);
+  });
+
+  it("a directory segment too long for a tar header is skipped; with nothing buildable left the build aborts before docker create (no throw)", async () => {
+    const { run, calls } = fakeDocker({});
+    const bad = `src/${"a".repeat(100)}/a.ts`;
+    const result = await buildProject(CHAT_ID, [{ path: bad, content: "" }], {
+      run,
+      buildsDir,
+    });
     expect(result).toEqual({
       ok: false,
       log: expect.stringContaining("does not fit a tar header"),
