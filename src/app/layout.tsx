@@ -11,8 +11,7 @@ export const metadata: Metadata = {
     default: "HPT - AI for Developers",
     template: "%s · HPT",
   },
-  description:
-    "HPT - Generate and preview React apps with AI",
+  description: "HPT - Generate and preview React apps with AI",
 };
 
 export const viewport: Viewport = {

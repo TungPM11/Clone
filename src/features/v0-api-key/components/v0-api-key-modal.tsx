@@ -181,8 +181,8 @@ export function V0ApiKeyModal({
               v0 API key
             </DialogTitle>
             <DialogDescription>
-              HPT generates apps with your own v0 account, so usage and
-              billing stay with you.
+              HPT generates apps with your own v0 account, so usage and billing
+              stay with you.
             </DialogDescription>
           </DialogHeader>
 
