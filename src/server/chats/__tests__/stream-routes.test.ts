@@ -156,6 +156,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  // The hub and the registry are process singletons: stop and drop every run
+  // of this test so none leaks into the next one.
+  for (const chat of await chatRows()) {
+    abortChatGeneration(chat.id);
+    generationHub.forget(chat.id);
+  }
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await Promise.all(servers.splice(0).map((s) => s.close()));

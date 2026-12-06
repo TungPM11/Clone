@@ -205,7 +205,7 @@ describe("generation hub", () => {
     }
   });
 
-  it("past the buffer cap a late subscriber gets only the kept tail (logged once)", async () => {
+  it("past the buffer cap the run is no longer resumable (logged once); a subscriber that kept up gets every event", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const hub = createGenerationHub({ maxEvents: 4 });
     const src = controlled();
@@ -214,15 +214,36 @@ describe("generation hub", () => {
     const earlyEvents = collect(early);
     for (let n = 1; n <= 9; n++) {
       src.emit(n);
+      await new Promise((r) => setTimeout(r, 0));
     }
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
-    const late = hub.subscribe("c");
+    expect(hub.has("c")).toBe(true);
+    expect(hub.subscribeActive("c")).toBeNull();
+    expect(hub.subscribe("c")).toBeNull();
     src.end();
-    const lateEvents = await collect(need(late));
-    expect(lateEvents.length).toBeLessThan(10);
-    expect(lateEvents.at(-1)).toBe("9");
-    expect((await earlyEvents).at(-1)).toBe("9");
+    expect(await earlyEvents).toEqual(
+      Array.from({ length: 10 }, (_, n) => String(n)),
+    );
     expect(warn).toHaveBeenCalledTimes(1);
+    hub.forget("c");
+  });
+
+  it("a subscriber that fell behind the dropped events ends with a readable error instead of a gap", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const hub = createGenerationHub({ maxEvents: 4 });
+    const src = controlled();
+    src.emit(0);
+    const slow = await hub.start("c", src.source);
+    const first = await slow.next();
+    expect(first.value && label(first.value)).toBe("0");
+    for (let n = 1; n <= 9; n++) {
+      src.emit(n);
+    }
+    await vi.waitFor(() => expect(hub.subscribeActive("c")).toBeNull());
+    src.end();
+    const error = await slow.next().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(HttpError);
+    expect((error as HttpError).message).toMatch(/reload/i);
     hub.forget("c");
   });
 });

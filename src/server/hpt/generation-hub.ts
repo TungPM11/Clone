@@ -12,6 +12,9 @@ type Timer = { unref?: () => unknown };
 
 const noop = () => undefined;
 
+export const FELL_BEHIND_ERROR =
+  "This view fell too far behind the reply. Reload the chat to see it.";
+
 export interface GenerationHubOptions {
   retentionMs?: number;
   maxEvents?: number;
@@ -41,9 +44,13 @@ interface Run {
  * blocks the pump or the others.
  *
  * Buffer cap: past `maxEvents`, the oldest half of the buffer is dropped (once
- * logged). A subscriber that fell behind or attaches later then continues from
- * the oldest kept event: it misses the start (including the `chat` snapshot),
- * so its reduced parts are incomplete; the persisted message stays complete.
+ * logged). The dropped start (the `chat` snapshot, the first deltas) cannot be
+ * replayed, and the stream encoder cannot reduce deltas without it, so the run
+ * stops being resumable: `subscribe`/`subscribeActive` return null (the resume
+ * route answers 204 and the client shows the persisted messages). A subscriber
+ * whose cursor falls into the dropped part gets an `HttpError` asking to
+ * reload instead of a gap. Subscribers that keep up see every event; the
+ * persisted message is complete either way.
  */
 export function createGenerationHub(options: GenerationHubOptions = {}) {
   const retentionMs = options.retentionMs ?? RUN_RETENTION_MS;
@@ -72,7 +79,7 @@ export function createGenerationHub(options: GenerationHubOptions = {}) {
       if (!run.capped) {
         run.capped = true;
         console.warn(
-          `Generation buffer over ${maxEvents} events: late subscribers miss the start.`,
+          `Generation buffer over ${maxEvents} events: this reply can no longer be resumed.`,
         );
       }
     }
@@ -144,7 +151,10 @@ export function createGenerationHub(options: GenerationHubOptions = {}) {
       if (closed) {
         return done();
       }
-      cursor = Math.max(cursor, run.base);
+      if (cursor < run.base) {
+        closed = true;
+        throw new HttpError(500, FELL_BEHIND_ERROR);
+      }
       const event = run.events[cursor - run.base];
       if (event) {
         cursor += 1;
@@ -221,10 +231,15 @@ export function createGenerationHub(options: GenerationHubOptions = {}) {
       return follow(run);
     },
 
-    /** Replays the chat's run (running or retained); null if there is none. */
+    /**
+     * Replays the chat's run, running or retained after it finished; null if
+     * there is none or it was capped. Only tests and diagnostics use it: the
+     * resume route uses `subscribeActive` (a finished reply is read from the
+     * database instead).
+     */
     subscribe(chatId: string): AsyncIterableIterator<HptStreamEvent> | null {
       const run = runs.get(chatId);
-      return run ? follow(run) : null;
+      return run && !run.capped ? follow(run) : null;
     },
 
     /** Like `subscribe`, but null once the run has finished. */
@@ -232,7 +247,7 @@ export function createGenerationHub(options: GenerationHubOptions = {}) {
       chatId: string,
     ): AsyncIterableIterator<HptStreamEvent> | null {
       const run = runs.get(chatId);
-      return run && !run.done ? follow(run) : null;
+      return run && !run.done && !run.capped ? follow(run) : null;
     },
 
     /** Drops the chat's run (e.g. the chat was deleted); subscribers keep it. */
