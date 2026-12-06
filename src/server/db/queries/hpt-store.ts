@@ -60,7 +60,7 @@ const ZERO_TOKENS = {
   total: 0,
 };
 
-function toChat(row: HptChat): Chat {
+export function toChat(row: HptChat): Chat {
   return {
     id: row.id,
     ...(row.title ? { title: row.title } : {}),
