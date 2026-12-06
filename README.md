@@ -60,7 +60,7 @@ Describe an app in plain English. Watch HPT think, write files, run commands and
 
 ## Quick start
 
-**Prerequisites:** Node.js 22+, pnpm 10+, a PostgreSQL database and a [v0 API key](https://v0.app/chat/settings/keys).
+**Prerequisites:** Node.js 22+, pnpm 10+, a PostgreSQL database and [Ollama](https://ollama.com) (the model runs locally; no API key needed).
 
 ```bash
 git clone https://github.com/TungPM11/Clone.git
@@ -71,7 +71,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), create an account and add your v0 API key from the account menu.
+Open [http://localhost:3000](http://localhost:3000), create an account and start chatting. Run `ollama serve` and `ollama pull qwen2.5-coder:7b` first.
 
 > In development, previews are served from `127.0.0.1` while the app runs on `localhost`, so they get their own origin with no extra setup.
 
@@ -80,10 +80,12 @@ Open [http://localhost:3000](http://localhost:3000), create an account and add y
 | Variable | Required | Description |
 |---|---|---|
 | `POSTGRES_URL` | ✅ | PostgreSQL connection string (Neon, Supabase, Vercel Postgres or local) |
-| `AUTH_SECRET` | ✅ | Signs sessions and preview tokens, and encrypts stored API keys. Generate one with `openssl rand -base64 32` |
+| `AUTH_SECRET` | ✅ | Signs sessions and preview tokens. Generate one with `openssl rand -base64 32` |
 | `PREVIEW_ORIGIN` | Production | A **different site** that points at the same deployment, e.g. `https://preview-myapp.com`. Generated apps run there so they can't touch your app's cookies |
 | `APP_ORIGIN` | Optional | Public URL of the app when it runs behind a proxy |
-| `V0_API_URL` | Optional | Overrides the v0 API base URL |
+| `MODEL_BASE_URL` | Optional | OpenAI-compatible model server (default `http://localhost:11434/v1`, Ollama) |
+| `MODEL_NAME` | Optional | Model to use (default `qwen2.5-coder:7b`) |
+| `MODEL_API_KEY` | Optional | Bearer token, only for servers that require one |
 
 ## Deploy to Vercel
 

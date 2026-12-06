@@ -34,14 +34,9 @@ import { getChatDisplayName } from "../lib/chat-display";
 import { getPrivacyOption } from "../lib/chat-privacy";
 import { groupChatsByAge } from "../lib/group-chats";
 import type { ChatSummary } from "../types";
-import {
-  type LegacyChatSummary,
-  LegacyChatsSection,
-} from "./legacy-chats-section";
 
 interface ChatsBrowserProps {
   chats: ChatSummary[];
-  legacyChats?: LegacyChatSummary[];
 }
 
 function NewChatButton() {
@@ -144,16 +139,11 @@ function matchesQuery(chat: ChatSummary, query: string): boolean {
   return getChatDisplayName(chat).toLowerCase().includes(query);
 }
 
-export function ChatsBrowser({ chats, legacyChats = [] }: ChatsBrowserProps) {
+export function ChatsBrowser({ chats }: ChatsBrowserProps) {
   const [query, setQuery] = useState("");
 
   if (chats.length === 0) {
-    return (
-      <>
-        <EmptyState />
-        {legacyChats.length > 0 && <LegacyChatsSection chats={legacyChats} />}
-      </>
-    );
+    return <EmptyState />;
   }
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -197,10 +187,6 @@ export function ChatsBrowser({ chats, legacyChats = [] }: ChatsBrowserProps) {
             </section>
           ))}
         </div>
-      )}
-
-      {legacyChats.length > 0 && !normalizedQuery && (
-        <LegacyChatsSection chats={legacyChats} />
       )}
     </>
   );

@@ -35,7 +35,6 @@ import {
   GET as getChat,
   PATCH as patchChat,
 } from "@/app/api/chats/[chatId]/route";
-import { POST as importZip } from "@/app/api/chats/import/zip/route";
 import { GET as listChats } from "@/app/api/chats/route";
 import { getDb } from "@/server/db/connection";
 import {
@@ -383,12 +382,11 @@ describe("preview-url", () => {
 });
 
 describe("501 stubs", () => {
-  it("POST restore, import", async () => {
+  it("POST restore", async () => {
     const chat = await createChat(userId);
     const res = await restore(json("POST", { messageId: "m" }), ctx(chat.id));
     expect(res.status).toBe(501);
     expect((await res.json()).message).toBe("Not available in HPT yet");
-    expect((await importZip(json("POST", { url: "data:x" }))).status).toBe(501);
   });
 
   it("still answers 403 for another user's chat before the 501", async () => {

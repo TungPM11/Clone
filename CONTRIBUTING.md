@@ -10,7 +10,7 @@ Bug reports, fixes and features are all welcome. This guide covers local setup a
 
 ## Local setup
 
-You need Node.js 22+, pnpm 10+, a PostgreSQL database and a [v0 API key](https://v0.app/chat/settings/keys).
+You need Node.js 22+, pnpm 10+, a PostgreSQL database and [Ollama](https://ollama.com) (the model runs locally; no API key needed).
 
 ```bash
 git clone https://github.com/TungPM11/Clone.git
@@ -21,7 +21,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open http://localhost:3000, create an account and add your v0 API key from the account menu. The README lists every environment variable.
+Open http://localhost:3000, create an account and start chatting (run `ollama serve` and `ollama pull qwen2.5-coder:7b` first). The README lists every environment variable.
 
 ## Making changes
 
