@@ -5,6 +5,11 @@ const mocks = vi.hoisted(() => ({
   requestBuild: vi.fn(),
   forgetChat: vi.fn(),
   getChatPreviewTarget: vi.fn(),
+  buildState: { status: "idle", version: 0 } as {
+    status: string;
+    version: number;
+    log?: string;
+  },
 }));
 
 // next-auth cannot load under vitest; requireUserId is mocked below anyway.
@@ -17,7 +22,7 @@ vi.mock("@/server/http/request", async (importOriginal) => ({
 vi.mock("@/server/hpt/build-queue", () => ({
   requestBuild: mocks.requestBuild,
   forgetChat: mocks.forgetChat,
-  getBuildState: () => ({ status: "idle", version: 0 }),
+  getBuildState: () => mocks.buildState,
 }));
 vi.mock("@/server/preview/preview-url", () => ({
   getChatPreviewTarget: mocks.getChatPreviewTarget,
@@ -65,6 +70,7 @@ beforeEach(async () => {
   mocks.requestBuild.mockReset();
   mocks.forgetChat.mockReset();
   mocks.getChatPreviewTarget.mockReset();
+  mocks.buildState = { status: "idle", version: 0 };
 });
 
 afterEach(() => {
@@ -448,6 +454,26 @@ describe("preview-url", () => {
     expect(await res.json()).toEqual({
       preview: { url: "http://p/x", origin: "http://p" },
       building: false,
+      status: "idle",
+      version: 0,
+    });
+  });
+
+  it("reports a failed rebuild with its log, so the panel can say so", async () => {
+    const chat = await createChat(userId);
+    mocks.getChatPreviewTarget.mockResolvedValue(null);
+    mocks.buildState = {
+      status: "failed",
+      version: 2,
+      log: "src/App.tsx: Unexpected token",
+    };
+    const body = await (await getPreviewUrl(get(), ctx(chat.id))).json();
+    expect(body).toEqual({
+      preview: null,
+      building: false,
+      status: "failed",
+      version: 2,
+      log: "src/App.tsx: Unexpected token",
     });
   });
 

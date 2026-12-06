@@ -25,6 +25,10 @@ import { useWindowEvent } from "@/hooks/use-window-event";
 import { requestJson } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
 import { chatUrls } from "../lib/chat-api";
+import {
+  failedRebuildLog,
+  type PreviewBuildStatus,
+} from "../lib/preview-status";
 
 export interface PreviewTarget {
   url: string;
@@ -51,7 +55,7 @@ const SETTLE_MS = 700;
 /** How often to re-check the preview URL while a build is pending. */
 const BUILD_POLL_MS = 1500;
 
-interface PreviewUrlResponse {
+interface PreviewUrlResponse extends PreviewBuildStatus {
   preview: PreviewTarget | null;
   building?: boolean;
 }
@@ -133,6 +137,9 @@ function usePreviewTarget(
   if (building !== wasBuilding) {
     setWasBuilding(building);
     if (!building) {
+      // Adopt the fresh URL too: after a failed rebuild the version is
+      // unchanged, but the old token may have expired.
+      setTarget(latest);
       setReloadKey((key) => key + 1);
     }
   }
@@ -149,7 +156,39 @@ function usePreviewTarget(
     setReloadKey((key) => key + 1);
   };
 
-  return { target, reloadKey, refresh };
+  return { target, reloadKey, refresh, failedLog: failedRebuildLog(data) };
+}
+
+/** Shown when a rebuild failed and the preview still shows the old version. */
+function FailedBuildBanner({ log }: { log: string }) {
+  const [isOpen, setIsOpen] = useState(false);
+  return (
+    <div
+      role="status"
+      className="shrink-0 border-b bg-destructive/10 px-3 py-2 text-xs"
+    >
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-destructive">
+          Last build failed - showing the previous version.
+        </span>
+        {log && (
+          <button
+            type="button"
+            className="font-medium underline underline-offset-2"
+            aria-expanded={isOpen}
+            onClick={() => setIsOpen((value) => !value)}
+          >
+            {isOpen ? "Hide log" : "View log"}
+          </button>
+        )}
+      </div>
+      {isOpen && (
+        <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded bg-background p-2 font-mono text-[11px]">
+          {log}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 export function PreviewPanel({
@@ -160,7 +199,7 @@ export function PreviewPanel({
 }: PreviewPanelProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const { target, reloadKey, refresh } = usePreviewTarget(
+  const { target, reloadKey, refresh, failedLog } = usePreviewTarget(
     chatId,
     initialTarget,
     revision,
@@ -267,6 +306,8 @@ export function PreviewPanel({
           />
         </WebPreviewNavigationButton>
       </div>
+
+      {target && failedLog !== null && <FailedBuildBanner log={failedLog} />}
 
       <div className="relative flex min-h-0 flex-1 justify-center overflow-auto bg-dot-grid bg-muted/30">
         {target ? (

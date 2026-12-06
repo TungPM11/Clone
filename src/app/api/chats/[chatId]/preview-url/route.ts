@@ -15,10 +15,18 @@ export const GET = handleRoute(
     const chatId = parseParam((await params).chatId, chatIdSchema);
     await assertChatOwner(chatId, userId);
 
+    const preview = await getChatPreviewTarget(chatId, userId);
+    const state = getBuildState(chatId);
     return Response.json({
-      preview: await getChatPreviewTarget(chatId, userId),
+      preview,
       // Lets the preview panel poll until a pending build has finished.
-      building: getBuildState(chatId).status === "building",
+      building: state.status === "building",
+      // A failed rebuild keeps the previous version served; the panel says so
+      // and shows this log (host paths stripped and capped by the queue; the
+      // client renders it as text).
+      status: state.status,
+      version: state.version,
+      ...(state.log === undefined ? {} : { log: state.log }),
     });
   },
 );
