@@ -343,6 +343,28 @@ describe("files", () => {
     ]);
   });
 
+  it("PATCH files can save either file of a stored case clash (whatever the DB sort order)", async () => {
+    const chat = await createChat(userId);
+    await replaceFiles(chat.id, [
+      { path: "src/app.tsx", content: "lower" },
+      { path: "src/App.tsx", content: "upper" },
+    ]);
+    for (const path of ["src/App.tsx", "src/app.tsx"]) {
+      const res = await patchFiles(
+        json("PATCH", { files: [{ path, content: `saved ${path}` }] }),
+        ctx(chat.id),
+      );
+      expect(res.status, path).toBe(200);
+    }
+    const files = Object.fromEntries(
+      (await listFiles(chat.id)).files.map((f) => [f.path, f.content]),
+    );
+    expect(files).toEqual({
+      "src/App.tsx": "saved src/App.tsx",
+      "src/app.tsx": "saved src/app.tsx",
+    });
+  });
+
   it("PATCH files on another user's chat returns 403", async () => {
     const chat = await createChat(await createTestUser());
     const res = await patchFiles(

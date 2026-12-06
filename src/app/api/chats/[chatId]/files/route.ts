@@ -63,24 +63,25 @@ async function mergeAndStore(
   chatId: string,
   edits: Map<string, string | null>,
 ): Promise<void> {
-  const next = new Map<string, string>();
+  const stored = new Map<string, string>();
   for (const file of (await listFiles(chatId)).files) {
-    next.set(file.path, file.content);
+    stored.set(file.path, file.content);
   }
+  // Order for the rules: rewritten stored files first, then untouched stored
+  // files, then new files. A pre-existing violation (e.g. a case clash saved
+  // before the rules applied) is then blamed on the untouched file, never on
+  // the one being saved, and a new file is the one over the limit.
+  const rewritten = new Map<string, string>();
+  const added = new Map<string, string>();
   for (const [path, content] of edits) {
-    if (content === null) {
-      next.delete(path);
-    } else {
-      next.set(path, content);
+    const existed = stored.delete(path);
+    if (content !== null) {
+      (existed ? rewritten : added).set(path, content);
     }
   }
-
-  // Map order: stored files first (edits in place), new files last, so a
-  // new file is the one that counts as over the limit or as a case clash.
-  const project: ProjectFile[] = [...next].map(([path, content]) => ({
-    path,
-    content,
-  }));
+  const project: ProjectFile[] = [...rewritten, ...stored, ...added].map(
+    ([path, content]) => ({ path, content }),
+  );
   const rejected = partitionProjectFiles(project).skipped.find(
     (file) => edits.get(file.path) != null,
   );
