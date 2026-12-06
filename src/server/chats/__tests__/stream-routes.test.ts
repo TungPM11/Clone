@@ -49,7 +49,10 @@ vi.mock("@/server/db/queries/hpt-store", async (importOriginal) => {
 
 import { PATCH as patchFiles } from "@/app/api/chats/[chatId]/files/route";
 import { POST as stopRoute } from "@/app/api/chats/[chatId]/messages/[messageId]/stop/route";
-import { POST as sendRoute } from "@/app/api/chats/[chatId]/messages/route";
+import {
+  GET as listRoute,
+  POST as sendRoute,
+} from "@/app/api/chats/[chatId]/messages/route";
 import { POST as resumeRoute } from "@/app/api/chats/[chatId]/resume/route";
 import { DELETE as deleteRoute } from "@/app/api/chats/[chatId]/route";
 import { POST as createRoute } from "@/app/api/chats/route";
@@ -57,6 +60,7 @@ import { API_ERROR_CODES } from "@/lib/api-error-codes";
 import { getDb } from "@/server/db/connection";
 import {
   createChat,
+  insertMessage,
   listFiles,
   replaceFiles,
 } from "@/server/db/queries/hpt-store";
@@ -67,6 +71,7 @@ import {
   abortChatGeneration,
   acquireGeneration,
 } from "@/server/hpt/generation-registry";
+import { resetStaleMessageSweepForTests } from "@/server/hpt/stale-messages";
 import { createTestUser, resetDb } from "@/test/db";
 import {
   type FakeModelScript,
@@ -522,6 +527,43 @@ describe("POST resume", () => {
     const res = await resumeRoute(post({}), ctx(chat.id));
     expect(res.status).toBe(204);
     expect(await res.text()).toBe("");
+  });
+
+  it("marks a reply orphaned by a restart (streaming, no run) as stopped", async () => {
+    resetStaleMessageSweepForTests();
+    const chat = await createChat(userId);
+    await insertMessage({
+      chatId: chat.id,
+      role: "assistant",
+      content: "half a reply",
+      parts: [{ type: "text", text: "half a reply" }],
+      status: "streaming",
+    });
+    const res = await resumeRoute(post({}), ctx(chat.id));
+    expect(res.status).toBe(204);
+    const [row] = await assistantRows(chat.id);
+    expect(row?.status).toBe("stopped");
+  });
+
+  it("listing the messages also marks an orphaned reply as stopped", async () => {
+    resetStaleMessageSweepForTests();
+    const chat = await createChat(userId);
+    await insertMessage({
+      chatId: chat.id,
+      role: "assistant",
+      content: "half a reply",
+      parts: [{ type: "text", text: "half a reply" }],
+      status: "streaming",
+    });
+    const res = await listRoute(
+      new Request("http://localhost/api/x?limit=10"),
+      ctx(chat.id),
+    );
+    expect(res.status).toBe(200);
+    const { messages } = (await res.json()) as {
+      messages: { finishReason: unknown }[];
+    };
+    expect(messages[0]?.finishReason).toBe("other");
   });
 
   async function startSlowSend(chatId: string) {

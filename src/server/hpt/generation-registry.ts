@@ -17,8 +17,18 @@ interface Entry {
   messageId?: string;
 }
 
-// One in-flight generation per chat, per server process.
-const active = new Map<string, Entry>();
+// One in-flight generation per chat, per server process. Kept on globalThis
+// so a dev-mode module reload does not forget the generations still running.
+const globalForRegistry = globalThis as typeof globalThis & {
+  __hptGenerations?: Map<string, Entry>;
+};
+globalForRegistry.__hptGenerations ??= new Map<string, Entry>();
+const active = globalForRegistry.__hptGenerations;
+
+/** True while a generation (or a files PATCH) holds the chat. */
+export function isGenerating(chatId: string): boolean {
+  return active.has(chatId);
+}
 
 export function acquireGeneration(chatId: string): GenerationHandle {
   if (active.has(chatId)) {

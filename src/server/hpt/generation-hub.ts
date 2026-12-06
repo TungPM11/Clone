@@ -266,4 +266,11 @@ export function createGenerationHub(options: GenerationHubOptions = {}) {
 
 export type GenerationHub = ReturnType<typeof createGenerationHub>;
 
-export const generationHub: GenerationHub = createGenerationHub();
+// One hub per server process; survives dev-mode module reloads (otherwise a
+// reload would lose the running replies and resume would answer 204).
+const globalForHub = globalThis as typeof globalThis & {
+  __hptGenerationHub?: GenerationHub;
+};
+globalForHub.__hptGenerationHub ??= createGenerationHub();
+
+export const generationHub: GenerationHub = globalForHub.__hptGenerationHub;

@@ -201,6 +201,31 @@ export async function updateMessage(
     .where(eq(hpt_messages.id, id));
 }
 
+/** Assistant replies still marked `streaming` (in any chat). */
+export async function listStreamingReplies(): Promise<
+  { id: string; chatId: string }[]
+> {
+  return getDb()
+    .select({ id: hpt_messages.id, chatId: hpt_messages.chat_id })
+    .from(hpt_messages)
+    .where(
+      and(
+        eq(hpt_messages.role, "assistant"),
+        eq(hpt_messages.status, "streaming"),
+      ),
+    );
+}
+
+/** Marks the reply `stopped` if it is still `streaming`; true if it changed. */
+export async function stopStreamingReply(id: string): Promise<boolean> {
+  const rows = await getDb()
+    .update(hpt_messages)
+    .set({ status: "stopped", updated_at: new Date() })
+    .where(and(eq(hpt_messages.id, id), eq(hpt_messages.status, "streaming")))
+    .returning({ id: hpt_messages.id });
+  return rows.length > 0;
+}
+
 // Cursor = base64url("<created_at epoch ms>|<message id>") of the oldest message
 // in the page just returned. created_at has millisecond precision (see schema).
 function encodeCursor(row: HptMessage): string {

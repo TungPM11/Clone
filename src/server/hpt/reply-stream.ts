@@ -7,6 +7,7 @@ import { requestBuild } from "./build-queue";
 import { generateReply } from "./generate";
 import { generationHub } from "./generation-hub";
 import { checkModel } from "./model";
+import { sweepStaleMessagesOnce } from "./stale-messages";
 import { encodeEventStream, type HptStreamEvent } from "./stream-encoder";
 
 /** 503 `model_unavailable` when the model server is down or lacks the model. */
@@ -63,6 +64,7 @@ export async function streamReply(
   { chatId, message, newChat }: StreamReplyInput,
   signal: AbortSignal,
 ): Promise<Response> {
+  await sweepStaleMessagesOnce();
   const events = generateReply(
     { chatId, message, newChat },
     { onFilesChanged: requestBuild },
@@ -76,12 +78,14 @@ export async function streamReply(
 
 /**
  * Re-attaches to a chat's running reply: replays its events from the first
- * (the `chat` snapshot) and follows it live. Null when no reply is running.
+ * (the `chat` snapshot) and follows it live. Null when no reply is running
+ * (a reply a restart interrupted is marked `stopped` first).
  */
-export function resumeReply(
+export async function resumeReply(
   chatId: string,
   signal: AbortSignal,
-): Response | null {
+): Promise<Response | null> {
+  await sweepStaleMessagesOnce();
   const subscription = generationHub.subscribeActive(chatId);
   return subscription ? encodeEventStream(subscription, signal) : null;
 }

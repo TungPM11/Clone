@@ -21,7 +21,8 @@ export const POST = handleRoute(
   async (request: Request, { params }: Context) => {
     const { chatId } = await authorizeChatRoute(request, params);
     return (
-      resumeReply(chatId, request.signal) ?? new Response(null, { status: 204 })
+      (await resumeReply(chatId, request.signal)) ??
+      new Response(null, { status: 204 })
     );
   },
 );
