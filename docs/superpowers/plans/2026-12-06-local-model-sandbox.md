@@ -180,12 +180,14 @@ Most likely first. Each has a pinning test in the named task.
 
 **Files:**
 - Modify: `src/server/chats/route-auth.ts` (`AuthorizedChatRoute = {userId; chatId}`; drop `v0`), `src/server/chats/ownership.ts` (`assertChatOwner` via `getChat`: 404 missing, 403 other user; remove the v1/legacy branch), `src/server/chats/get-user-chat.ts`, `src/server/chats/list-user-chats.ts`, `src/server/chats/rate-limit.ts` (use `countChatsCreatedSince` from the hpt store), `src/app/api/chats/route.ts` (GET only here), `src/app/api/chats/[chatId]/route.ts` (GET/PATCH/DELETE), `src/app/api/chats/[chatId]/messages/route.ts` (GET only here), `src/app/api/chats/[chatId]/files/route.ts`
+- Modify (temporary 501 stubs so `tsc` stays green between commits; ruling in the ledger): POST handlers of `src/app/api/chats/route.ts` and `src/app/api/chats/[chatId]/messages/route.ts`, plus the stop, resume, resolve, restore, duplicate, deploy, migrate, connect-status, project, download routes and `src/app/api/chats/import/{files,repo,zip}/route.ts`. Each returns `HttpError(501, "Not available in HPT yet")` through `handleRoute`; Task 10 replaces the POST/stop/resume ones; Task 11 deletes the import ones.
 - Create: `src/server/chats/__tests__/chat-routes.test.ts`
 
 **Interfaces:**
 - Consumes: store (Task 2), `requestBuild` (Task 8).
 - Produces: unchanged HTTP contracts from `src/features/chat/lib/chat-api.ts` for these routes. `PATCH files` writes with `replaceFiles`, calls `requestBuild`, returns the same shape the route returned before (check the existing `updateFilesBodySchema` and client `updateFiles`).
 
+- [ ] **Step 0:** Anything that still imports `v0` helpers beyond the stubs above must be fixed here; `tsc --noEmit` and `pnpm check` must pass at this commit.
 - [ ] **Step 1: Write failing tests** calling the route handlers directly with `Request` objects (mock only `requireUserId` and `assertSameOrigin` from `@/server/http/request`): `GET /api/chats lists only the caller's chats newest first`; `GET chat of another user returns 403`; `GET unknown chat returns 404`; `PATCH files stores files and calls requestBuild once`; `PATCH files with a ".." path returns 400 and stores nothing` (Review Focus 4); `DELETE removes the chat and its files`; `create-chat rate limit (50 per 24 h) returns 429`.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement, keeping response JSON shapes. **Step 4:** Run → PASS; run `tsc --noEmit` and fix callers of the removed `v0` field. **Step 5: Commit** `feat(hpt): chat CRUD and files routes on local store`.
 
@@ -206,13 +208,13 @@ Most likely first. Each has a pinning test in the named task.
 
 **Files:**
 - Delete: `src/server/v0/*`, `src/app/api/user/v0-key/route.ts`, `src/app/api/user/credits/route.ts`, `src/app/api/chats/import/*`, `src/server/chats/import-chat.ts`, `src/server/chats/legacy-chats.ts`, `src/server/db/queries/v0-api-keys.ts`, `src/server/db/queries/chat-ownerships.ts` (after callers moved)
-- Modify: routes `restore`, `duplicate`, `deploy`, `migrate`, `connect-status`, `project`, `download`, `resolve` → handler returns `501` JSON `{error: "Not available in HPT yet"}` through `handleRoute` and `HttpError(501, ...)`; `src/server/env.ts` (drop v0 URL handling; keep model env), `.env.example`, `README.md`, `CONTRIBUTING.md`
+- Modify: routes `restore`, `duplicate`, `deploy`, `migrate`, `connect-status`, `project`, `download`, `resolve` → handler returns `501` JSON `{error: "Not available in HPT yet"}` through `handleRoute` and `HttpError(501, ...)`; `src/server/env.ts` (drop v0 URL handling; keep model env). The 501 stubs for restore/duplicate/deploy/migrate/connect-status/project/download/resolve already exist from Task 9; Task 11 only keeps them and asserts them in the test, `.env.example`, `README.md`, `CONTRIBUTING.md`
 - Create: `src/server/hpt/__tests__/no-v0-runtime.test.ts`
 
 **Interfaces:**
 - Produces: nothing new; removes `getV0ClientForUser`, `createUserV0Client`, `unwrapV0` and friends.
 
-- [ ] **Step 1: Write failing test** `no-v0-runtime.test.ts`: scans `src/**/*.{ts,tsx}` and asserts (a) no occurrence of `api.v0.dev`, `V0_API_KEY`, `V0_API_URL`, (b) every `from "v0"` import is `import type` (type-only), (c) the 8 disabled routes respond 501 when called.
+- [ ] **Step 1: Write failing test** `no-v0-runtime.test.ts`: scans `src/**/*.{ts,tsx}` and asserts (a) no occurrence of `api.v0.dev`, `V0_API_KEY`, `V0_API_URL`, (b) every `from "v0"` import is `import type` (type-only), (c) the 8 disabled routes respond 501 when called. The scan skips `__tests__` directories, `src/test/` and itself.
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Delete/modify per Files; fix all compile errors until `tsc --noEmit` is clean. **Step 4:** Run full `pnpm test` and `pnpm check` → PASS.
 - [ ] **Step 5: Commit** `refactor: remove v0 runtime dependency, disable unsupported routes`.
 
@@ -226,7 +228,7 @@ Most likely first. Each has a pinning test in the named task.
 **Interfaces:**
 - Consumes: error code `modelUnavailable` (Task 4); `GET /api/model` (create `src/app/api/model/route.ts` returning `{model: getModelConfig().model}` for signed-in users).
 
-- [ ] **Step 1:** Update the `no-v0-runtime` test from Task 11 to also fail on the strings `v0.app`, `"v0 API key"` and `V0ApiKey` anywhere in `src/` (README may keep a "based on v0.diy" credit). Run → FAIL.
+- [ ] **Step 1:** Update the `no-v0-runtime` test from Task 11 to also fail on the strings `v0.app`, `"v0 API key"` and `V0ApiKey` anywhere in `src/` outside `__tests__`, `src/test/` and the test file itself (README may keep a "based on v0.diy" credit). Run → FAIL.
 - [ ] **Step 2:** Make the UI changes; follow `tsc` errors to completion. **Step 3:** `pnpm test`, `pnpm check`, `tsc --noEmit` → PASS.
 - [ ] **Step 4: Commit** `refactor(ui): remove v0 key flow and unsupported actions`.
 
