@@ -10,6 +10,7 @@ import {
   getConnection,
   getEnvVarEncrypted,
   insertSkill,
+  listConnectionRowsForStatus,
   listConnections,
   listEnabledSkills,
   listEnvVars,
@@ -109,6 +110,26 @@ describe("connections", () => {
     expect(await deleteConnection(a, "connector", "github")).toBe(true);
     expect(await getConnection(b, "connector", "github")).not.toBeNull();
     expect(await deleteConnection(a, "connector", "github")).toBe(false);
+  });
+
+  it("listConnectionRowsForStatus is user scoped and ordered by creation", async () => {
+    await upsertConnection(a, conn("enc-a1"));
+    await new Promise((r) => setTimeout(r, 5));
+    await upsertConnection(a, {
+      kind: "mcp",
+      catalogId: "docs-search",
+      name: "Docs Search",
+      config: {},
+      secretEncrypted: null,
+    });
+    await upsertConnection(b, conn("enc-b"));
+    const rows = await listConnectionRowsForStatus(a);
+    expect(rows.map((r) => [r.kind, r.catalogId, r.secretEncrypted])).toEqual([
+      ["connector", "github", "enc-a1"],
+      ["mcp", "docs-search", null],
+    ]);
+    expect(rows.every((r) => r.userId === a)).toBe(true);
+    expect(await listConnectionRowsForStatus(b)).toHaveLength(1);
   });
 });
 

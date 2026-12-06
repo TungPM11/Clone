@@ -188,6 +188,22 @@ export async function listConnections(
 }
 
 /**
+ * SERVER-ONLY: full rows including the encrypted secret, so the API can tell
+ * whether each secret is still readable. Map every row to a PublicConnection
+ * (`toPublicConnection` in src/server/plugins/connections.ts) immediately;
+ * never serialize, log or return these rows.
+ */
+export async function listConnectionRowsForStatus(
+  userId: string,
+): Promise<ConnectionRow[]> {
+  return getDb()
+    .select(connectionColumns)
+    .from(plugin_connections)
+    .where(eq(plugin_connections.user_id, userId))
+    .orderBy(asc(plugin_connections.created_at), asc(plugin_connections.id));
+}
+
+/**
  * Returns the encrypted secret: for server-side use only. The result must
  * never be serialized to clients.
  */
