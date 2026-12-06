@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { MAX_PROMPT_LENGTH } from "@/lib/prompt-limits";
 import { createFileBlockParser } from "../file-block-parser";
 import { DEFAULT_CONTEXT_CHARS, SANDBOX_PACKAGES } from "../limits";
-import { buildTurns, EDIT_REMINDER, SYSTEM_PROMPT } from "../prompt";
+import {
+  buildTurns,
+  EDIT_REMINDER,
+  maxMessageChars,
+  SYSTEM_PROMPT,
+} from "../prompt";
 
 const nonSystemChars = (turns: { role: string; content: string }[]) =>
   turns
@@ -105,17 +111,34 @@ ${EDIT_REMINDER}`,
 ${EDIT_REMINDER}`);
   });
 
-  it("keeps an oversized user message but drops history and file contents", () => {
+  it("an oversized user message drops history and file contents but keeps the file path list", () => {
     const msg = "m".repeat(DEFAULT_CONTEXT_CHARS + 500);
     const turns = buildTurns({
       history: [{ role: "user", content: "old" }],
-      files: [{ path: "src/App.tsx", content: "secret-content" }],
+      files: [
+        { path: "src/App.tsx", content: "secret-content" },
+        { path: "src/components/Hero.tsx", content: "hero" },
+      ],
       userMessage: msg,
     });
-    expect(turns).toEqual([
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: msg },
-    ]);
+    const all = turns.map((t) => t.content).join("\n");
+    expect(all).not.toContain("secret-content");
+    expect(all).not.toContain("old");
+    expect(all).toContain("src/App.tsx");
+    expect(all).toContain("src/components/Hero.tsx");
+    expect(turns[0]).toEqual({ role: "system", content: SYSTEM_PROMPT });
+    expect(turns.at(-1)).toEqual({
+      role: "user",
+      content: `${msg}
+
+${EDIT_REMINDER}`,
+    });
+  });
+
+  it("maxMessageChars is 3/4 of the budget, at least 1000, at most MAX_PROMPT_LENGTH", () => {
+    expect(maxMessageChars(DEFAULT_CONTEXT_CHARS)).toBe(4500);
+    expect(maxMessageChars(1000)).toBe(1000);
+    expect(maxMessageChars(1_000_000)).toBe(MAX_PROMPT_LENGTH);
   });
 
   it("drops the oldest history first when the budget is tight", () => {

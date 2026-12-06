@@ -1,7 +1,22 @@
+import { MAX_PROMPT_LENGTH } from "@/lib/prompt-limits";
 import { DEFAULT_CONTEXT_CHARS, SANDBOX_PACKAGES } from "./limits";
 import type { ChatTurn } from "./model";
 
 export const MAX_HISTORY_MESSAGES = 6;
+/** Lower bound of `maxMessageChars`, whatever the budget. */
+export const MIN_MESSAGE_CHARS = 1_000;
+
+/**
+ * The longest user message the server accepts for a context budget: 3/4 of
+ * it, so the file path list (always sent) and some file context still fit.
+ * At least MIN_MESSAGE_CHARS, at most MAX_PROMPT_LENGTH (the composer's cap).
+ */
+export function maxMessageChars(budget: number): number {
+  return Math.min(
+    MAX_PROMPT_LENGTH,
+    Math.max(MIN_MESSAGE_CHARS, Math.floor((budget * 3) / 4)),
+  );
+}
 
 const FENCE = "```";
 
@@ -84,7 +99,11 @@ function renderContext(
   return { role: "user", content: parts.join("\n\n") };
 }
 
-/** The files context turn plus ACK within `room` chars (smallest files shown first); [] if even the path list does not fit. */
+/**
+ * The files context turn plus ACK within `room` chars (smallest files shown
+ * first). The path list is always included, even when it alone does not fit:
+ * without it the model rewrites the app from scratch.
+ */
 function contextTurns(files: ProjectFile[], room: number): ChatTurn[] {
   if (files.length === 0) {
     return [];
@@ -93,7 +112,7 @@ function contextTurns(files: ProjectFile[], room: number): ChatTurn[] {
     renderContext(files, shown).content.length + ACK.content.length <= room;
   const shown = new Set<ProjectFile>();
   if (!fits(shown)) {
-    return [];
+    return [renderContext(files, shown), ACK];
   }
   const bySize = [...files].sort((a, b) => a.content.length - b.content.length);
   for (const file of bySize) {
@@ -115,11 +134,10 @@ function contextTurns(files: ProjectFile[], room: number): ChatTurn[] {
  * Budget: the characters of all non-system turns (context turn, acknowledgment,
  * history, user message; `content.length`) never exceed `budget` (default
  * DEFAULT_CONTEXT_CHARS; the orchestrator passes `MODEL_CONTEXT_CHARS`),
- * unless the user message alone is larger, in which case only system + user
- * message are returned. Priority: user message, then file context (largest
- * files omitted first; all paths stay listed), then history (oldest dropped
- * first). If the context turn cannot fit even with no file contents, it is
- * left out entirely.
+ * except that the file path list is always sent. Priority: user message,
+ * then the path list, then file contents (largest files omitted first), then
+ * history (oldest dropped first). The routes reject user messages over
+ * `maxMessageChars(budget)`, so the path list normally fits.
  */
 export function buildTurns(input: {
   history: Message[];
@@ -128,15 +146,11 @@ export function buildTurns(input: {
   budget?: number;
 }): ChatTurn[] {
   const system: ChatTurn = { role: "system", content: SYSTEM_PROMPT };
-  const plain: ChatTurn = { role: "user", content: input.userMessage };
   const user: ChatTurn =
     input.files.length > 0
       ? { role: "user", content: `${input.userMessage}\n\n${EDIT_REMINDER}` }
-      : plain;
+      : { role: "user", content: input.userMessage };
   let remaining = (input.budget ?? DEFAULT_CONTEXT_CHARS) - user.content.length;
-  if (remaining <= 0) {
-    return [system, plain];
-  }
 
   const context = contextTurns(input.files, remaining);
   for (const turn of context) {

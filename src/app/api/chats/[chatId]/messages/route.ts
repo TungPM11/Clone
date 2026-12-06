@@ -2,7 +2,11 @@ import { isChatUuid } from "@/server/chats/ownership";
 import { authorizeChatRoute } from "@/server/chats/route-auth";
 import { sendMessageBodySchema } from "@/server/chats/schemas";
 import { listMessages } from "@/server/db/queries/hpt-store";
-import { assertModelAvailable, streamReply } from "@/server/hpt/reply-stream";
+import {
+  assertMessageFits,
+  assertModelAvailable,
+  streamReply,
+} from "@/server/hpt/reply-stream";
 import { sweepStaleMessagesOnce } from "@/server/hpt/stale-messages";
 import { badRequestError } from "@/server/http/errors";
 import { parseJsonBody } from "@/server/http/request";
@@ -66,6 +70,7 @@ export const POST = handleRoute(
   async (request: Request, { params }: Context) => {
     const { chatId } = await authorizeChatRoute(request, params);
     const { message } = await parseJsonBody(request, sendMessageBodySchema);
+    assertMessageFits(message);
     await assertModelAvailable();
 
     return streamReply({ chatId, message }, request.signal);

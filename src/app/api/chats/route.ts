@@ -3,7 +3,11 @@ import { assertWithinChatRateLimit } from "@/server/chats/rate-limit";
 import { authorizeUserRoute } from "@/server/chats/route-auth";
 import { createChatBodySchema } from "@/server/chats/schemas";
 import { createChat } from "@/server/db/queries/hpt-store";
-import { assertModelAvailable, streamReply } from "@/server/hpt/reply-stream";
+import {
+  assertMessageFits,
+  assertModelAvailable,
+  streamReply,
+} from "@/server/hpt/reply-stream";
 import { HttpError } from "@/server/http/errors";
 import { parseJsonBody, requireUserId } from "@/server/http/request";
 import { handleRoute } from "@/server/http/route";
@@ -36,6 +40,7 @@ export const POST = handleRoute(
   async (request: Request) => {
     const { userId } = await authorizeUserRoute(request);
     const { message } = await parseJsonBody(request, createChatBodySchema);
+    assertMessageFits(message);
     await assertWithinChatRateLimit(userId);
     // Before creating anything: a down model must not leave an empty chat.
     await assertModelAvailable();

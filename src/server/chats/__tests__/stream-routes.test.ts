@@ -244,6 +244,30 @@ describe("POST /api/chats (create)", () => {
     expect(await chatRows()).toEqual([]);
   });
 
+  it("a message longer than the context budget allows returns 400 stating the maximum, before creating a chat", async () => {
+    await startModel(["x"]);
+    vi.stubEnv("MODEL_CONTEXT_CHARS", "4000");
+    const res = await createRoute(post({ message: "m".repeat(3001) }));
+    expect(res.status).toBe(400);
+    const body = await res.json();
+    expect(body.message).toContain("3000");
+    expect(body.message).toMatch(/too long/i);
+    expect(await chatRows()).toEqual([]);
+
+    const chat = await createChat(userId);
+    const send = await sendRoute(
+      post({ message: "m".repeat(3001) }),
+      ctx(chat.id),
+    );
+    expect(send.status).toBe(400);
+    const ok = await sendRoute(
+      post({ message: "m".repeat(3000) }),
+      ctx(chat.id),
+    );
+    expect(ok.status).toBe(200);
+    await ok.text();
+  });
+
   it("a generation that fails to start returns a 500 without the raw error and deletes the new chat", async () => {
     await startModel(["x"]);
     const errors = vi

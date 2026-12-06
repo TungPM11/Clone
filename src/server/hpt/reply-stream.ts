@@ -2,13 +2,30 @@ import "server-only";
 
 import { API_ERROR_CODES } from "@/lib/api-error-codes";
 import { deleteChat } from "@/server/db/queries/hpt-store";
-import { HttpError } from "@/server/http/errors";
+import { badRequestError, HttpError } from "@/server/http/errors";
 import { requestBuild } from "./build-queue";
 import { generateReply } from "./generate";
 import { generationHub } from "./generation-hub";
-import { checkModel } from "./model";
+import { checkModel, getContextChars } from "./model";
+import { maxMessageChars } from "./prompt";
 import { sweepStaleMessagesOnce } from "./stale-messages";
 import { encodeEventStream, type HptStreamEvent } from "./stream-encoder";
+
+/**
+ * 400 when the message is longer than the context budget allows
+ * (`maxMessageChars`): sent anyway, it would push out the project's files.
+ */
+export function assertMessageFits(
+  message: string,
+  budget: number = getContextChars(),
+): void {
+  const max = maxMessageChars(budget);
+  if (message.length > max) {
+    throw badRequestError(
+      `Your message is too long for the local model: ${message.length} characters (max ${max}). Shorten it, or raise MODEL_CONTEXT_CHARS together with the model's context window.`,
+    );
+  }
+}
 
 /** 503 `model_unavailable` when the model server is down or lacks the model. */
 export async function assertModelAvailable(): Promise<void> {
