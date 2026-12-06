@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import type { ChatSession } from "../hooks/use-chat-session";
+import { isEmptyReply, replyMarker } from "../lib/reply-status";
 import { getMessageText } from "../lib/v0-messages";
 import { MessageParts } from "./message-parts";
 
@@ -64,6 +65,30 @@ function MessageFooter({ message }: { message: V0UIMessage }) {
     <div className="-ml-1.5 flex items-center gap-0.5 text-muted-foreground opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 max-md:opacity-100">
       <CopyButton text={text} />
     </div>
+  );
+}
+
+/** After a reload: says a reply was stopped or failed, and when it is empty. */
+function ReplyNotice({ message }: { message: V0UIMessage }) {
+  const marker = replyMarker(message);
+  const empty = isEmptyReply(message);
+  if (!(marker || empty)) {
+    return null;
+  }
+  return (
+    <p className="text-muted-foreground text-xs">
+      {empty && <span className="italic">No reply text.</span>}
+      {empty && marker && " "}
+      {marker && (
+        <span
+          className={
+            marker === "Failed" ? "font-medium text-destructive" : "font-medium"
+          }
+        >
+          {marker}
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -117,7 +142,10 @@ export function ChatConversation({ session }: ChatConversationProps) {
                 <MessageParts message={message} isStreaming={isStreaming} />
                 {isStreaming && <StreamingIndicator label="Working…" />}
                 {message.role === "assistant" && !isStreaming && (
-                  <MessageFooter message={message} />
+                  <>
+                    <ReplyNotice message={message} />
+                    <MessageFooter message={message} />
+                  </>
                 )}
               </div>
             </Message>
