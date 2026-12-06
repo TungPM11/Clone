@@ -23,10 +23,31 @@ import { createTestUser, resetDb } from "@/test/db";
 
 const SRC = join(process.cwd(), "src");
 
-// Client UI (src/features, src/components, src/hooks) still carries the v0
-// key flow until Task 12 removes it, so the forbidden-string scan covers only
-// the server, API routes, shared lib and the app pages for now.
-const STRING_SCAN_DIRS = ["server", "lib", "app"];
+// Strings that must not appear anywhere in src/ (outside tests): the v0 API
+// endpoint and key variables, v0.app links and the v0 API key UI.
+const FORBIDDEN_STRINGS = [
+  "api.v0.dev",
+  "V0_API_KEY",
+  "V0_API_URL",
+  "v0.app",
+  "V0ApiKey",
+  "v0_api_key",
+  '"v0 API key"',
+  "V0_KEYS_URL",
+];
+
+// The legacy users.v0_api_key_* columns stay in the Drizzle schema (no
+// destructive migration), so only that file may name them.
+const ALLOWED_FORBIDDEN_STRINGS: Record<string, readonly string[]> = {
+  [join("server", "db", "schema.ts")]: ["v0_api_key"],
+};
+
+function findForbiddenStrings(source: string, file = ""): string[] {
+  const allowed = ALLOWED_FORBIDDEN_STRINGS[file] ?? [];
+  return FORBIDDEN_STRINGS.filter(
+    (needle) => source.includes(needle) && !allowed.includes(needle),
+  );
+}
 
 const STATIC_REF =
   /(?:^|[;\n}])\s*(import|export)\b([^;'"`]*?)\bfrom\s*(['"])v0(?:\/[^'"]*)?\3/g;
@@ -74,12 +95,26 @@ function findV0Violations(source: string): string[] {
   return found;
 }
 
-// Runtime uses of the v0 package that are deliberate. v0-messages.ts uses the
-// pure stream parser (readV0Stream) on the client to read HPT's own
-// v0-format stream; it makes no network call. Task 12 reviews it.
-const ALLOWED_RUNTIME_V0_FILES = new Set([
-  join("features", "chat", "lib", "v0-messages.ts"),
-]);
+// Runtime uses of the v0 package that are deliberate, per file, by exact
+// module specifier. v0-messages.ts uses the pure stream parser (readV0Stream)
+// from "v0/browser" on the client to read HPT's own v0-format stream; it makes
+// no network call. Any other v0 runtime reference in that file still fails.
+const ALLOWED_RUNTIME_V0_SPECIFIERS: Record<string, readonly string[]> = {
+  [join("features", "chat", "lib", "v0-messages.ts")]: ["v0/browser"],
+};
+
+function specifierOf(violation: string): string | undefined {
+  return /(['"`])(v0(?:\/[^'"`]*)?)\1/.exec(violation)?.[2];
+}
+
+/** Violations in `file` (path relative to src) its allowlist does not cover. */
+function disallowedV0Violations(file: string, source: string): string[] {
+  const allowed = ALLOWED_RUNTIME_V0_SPECIFIERS[file] ?? [];
+  return findV0Violations(source).filter((violation) => {
+    const specifier = specifierOf(violation);
+    return !(specifier && allowed.includes(specifier));
+  });
+}
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -91,37 +126,121 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-function scan(dirs: string[]): string[] {
-  return dirs
-    .flatMap((dir) => sourceFiles(join(SRC, dir)))
-    .filter((file) => relative(SRC, file).split(sep)[0] !== "test");
+const THIS_FILE = join("server", "hpt", "__tests__", "no-v0-runtime.test.ts");
+
+/** Every .ts/.tsx file in src/ except __tests__ dirs, src/test/ and this file. */
+function scanAll(): string[] {
+  return sourceFiles(SRC).filter((file) => {
+    const rel = relative(SRC, file);
+    return rel.split(sep)[0] !== "test" && rel !== THIS_FILE;
+  });
 }
 
 describe("no v0 runtime", () => {
-  it("never mentions the v0 API url or key variables", () => {
-    const offenders = scan(STRING_SCAN_DIRS).filter((file) =>
-      /api\.v0\.dev|V0_API_KEY|V0_API_URL/.test(readFileSync(file, "utf8")),
-    );
-    expect(offenders.map((f) => relative(SRC, f))).toEqual([]);
-  });
-
-  it("imports the v0 package for types only", () => {
+  it("never mentions the v0 API, v0.app or the v0 API key in src", () => {
     const offenders: string[] = [];
-    for (const file of scan([
-      "server",
-      "lib",
-      "app",
-      "features",
-      "components",
-    ])) {
-      if (ALLOWED_RUNTIME_V0_FILES.has(relative(SRC, file))) {
-        continue;
-      }
-      for (const violation of findV0Violations(readFileSync(file, "utf8"))) {
-        offenders.push(`${relative(SRC, file)}: ${violation}`);
+    for (const file of scanAll()) {
+      const rel = relative(SRC, file);
+      for (const needle of findForbiddenStrings(
+        readFileSync(file, "utf8"),
+        rel,
+      )) {
+        offenders.push(`${rel}: ${needle}`);
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it("imports the v0 package for types only anywhere in src", () => {
+    const offenders: string[] = [];
+    for (const file of scanAll()) {
+      const rel = relative(SRC, file);
+      for (const violation of disallowedV0Violations(
+        rel,
+        readFileSync(file, "utf8"),
+      )) {
+        offenders.push(`${rel}: ${violation}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("scans the whole of src, including hooks, types and proxy.ts", () => {
+    const files = scanAll().map((file) => relative(SRC, file));
+    expect(files).toContain("proxy.ts");
+    expect(files.some((f) => f.startsWith(`hooks${sep}`))).toBe(true);
+    expect(files.some((f) => f.startsWith(`types${sep}`))).toBe(true);
+    expect(files).not.toContain(THIS_FILE);
+    expect(files.some((f) => f.split(sep).includes("__tests__"))).toBe(false);
+    expect(files.some((f) => f.startsWith(`test${sep}`))).toBe(false);
+  });
+});
+
+describe("findForbiddenStrings", () => {
+  it.each([
+    "https://api.v0.dev/v1",
+    "process.env.V0_API_KEY",
+    "V0_API_URL",
+    'href="https://v0.app/chat/x"',
+    "V0ApiKeyModal",
+    "users.v0_api_key_encrypted",
+    'label: "v0 API key"',
+    "V0_KEYS_URL",
+  ])("flags %s", (source) => {
+    expect(findForbiddenStrings(source)).not.toEqual([]);
+  });
+
+  it("lets only the db schema name the legacy key columns", () => {
+    const column = 'varchar("v0_api_key_iv")';
+    expect(
+      findForbiddenStrings(column, join("server", "db", "schema.ts")),
+    ).toEqual([]);
+    expect(
+      findForbiddenStrings(
+        `${column} "v0.app"`,
+        join("server", "db", "schema.ts"),
+      ),
+    ).toEqual(["v0.app"]);
+    expect(findForbiddenStrings(column, join("lib", "x.ts"))).toEqual([
+      "v0_api_key",
+    ]);
+  });
+
+  it("allows the client stream parser names", () => {
+    expect(
+      findForbiddenStrings('import { V0Transport } from "@v0-sdk/react";'),
+    ).toEqual([]);
+  });
+});
+
+describe("disallowedV0Violations allowlist", () => {
+  const V0_MESSAGES = join("features", "chat", "lib", "v0-messages.ts");
+
+  it("tolerates v0/browser in v0-messages.ts", () => {
+    expect(
+      disallowedV0Violations(
+        V0_MESSAGES,
+        'import { readV0Stream } from "v0/browser";',
+      ),
+    ).toEqual([]);
+  });
+
+  it("still flags other v0 specifiers in v0-messages.ts", () => {
+    expect(
+      disallowedV0Violations(
+        V0_MESSAGES,
+        'import { readV0Stream } from "v0/browser";\nimport { createV0Client } from "v0";\nconst m = await import("v0/sdk");',
+      ),
+    ).toHaveLength(2);
+  });
+
+  it("flags v0/browser in any other file", () => {
+    expect(
+      disallowedV0Violations(
+        join("features", "chat", "lib", "other.ts"),
+        'import { readV0Stream } from "v0/browser";',
+      ),
+    ).toHaveLength(1);
   });
 });
 
