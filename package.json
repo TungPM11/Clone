@@ -4,7 +4,7 @@
   "packageManager": "pnpm@10.34.9",
   "private": true,
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "author": {
     "name": "HPT"

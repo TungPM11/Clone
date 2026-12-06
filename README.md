@@ -30,7 +30,7 @@ Describe an app in plain words. A local model writes the React files, a network-
 
 **Prerequisites**
 
-- Node.js 22+
+- Node.js 22.12 or newer
 - pnpm 10. The lockfile is pnpm 10; if your global pnpm is newer (pnpm 12 rejects it), run every `pnpm` command below as `npx -y pnpm@10.34.9 <command>`.
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/) (PostgreSQL and the build sandbox)
 - [Ollama](https://ollama.com) (see [docs/local-model-setup.md](docs/local-model-setup.md))
@@ -43,13 +43,14 @@ cd Clone
 pnpm install
 
 # 1. PostgreSQL 17 in Docker (host port 5433)
-docker run -d --name hpt-postgres -e POSTGRES_USER=hpt -e POSTGRES_PASSWORD=hpt \
-  -e POSTGRES_DB=hpt -p 5433:5432 postgres:17
+# (one line, so it works the same in bash and PowerShell)
+docker run -d --name hpt-postgres -e POSTGRES_USER=hpt -e POSTGRES_PASSWORD=hpt -e POSTGRES_DB=hpt -p 5433:5432 postgres:17
 
 # 2. Configuration
 cp .env.example .env.local
 #    POSTGRES_URL=postgres://hpt:hpt@localhost:5433/hpt
-#    AUTH_SECRET=<output of: openssl rand -base64 32>
+#    AUTH_SECRET=<output of the command below>
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 # 3. Database tables
 pnpm db:migrate
@@ -66,14 +67,16 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000), create an account and describe what you want to build.
 
-> In development, previews are served from `127.0.0.1` while the app runs on `localhost`, so they get their own origin with no extra setup.
+> In development, previews are served from `127.0.0.1` while the app runs on `localhost`, so they get their own origin with no extra setup. Open the app on `localhost`, not `127.0.0.1`: the preview host serves only previews.
+>
+> To try a production build locally (`pnpm build` then `pnpm start` on `localhost:3000`), set `PREVIEW_ORIGIN=http://127.0.0.1:3000`: outside development there is no automatic preview origin.
 
 ### Environment variables
 
 | Variable | Required | Description |
 |---|---|---|
 | `POSTGRES_URL` | ✅ | PostgreSQL connection string, e.g. `postgres://hpt:hpt@localhost:5433/hpt` |
-| `AUTH_SECRET` | ✅ | Signs sessions and preview tokens. Generate one with `openssl rand -base64 32` |
+| `AUTH_SECRET` | ✅ | Signs sessions and preview tokens. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
 | `MODEL_BASE_URL` | Optional | OpenAI-compatible model server (default `http://localhost:11434/v1`, Ollama) |
 | `MODEL_NAME` | Optional | Model to use (default `qwen2.5-coder:7b`; `qwen2.5-coder:3b` is faster on small GPUs) |
 | `MODEL_API_KEY` | Optional | Bearer token, only for servers that require one |
@@ -107,9 +110,10 @@ flowchart LR
 - Generated apps are a single-page React + TypeScript app styled with Tailwind; imports are limited to `react`, `react-dom`, `lucide-react` and `clsx`, with no `npm install` and no network access at build or run time (no external images or APIs).
 - Up to 40 files per project, 200 KB per file.
 - **Prompt budget.** Ollama runs models with a 4096-token context window by default, and it must hold the system prompt, the project files, recent messages and the reply. HPT therefore sends at most `MODEL_CONTEXT_CHARS` characters besides the system prompt (default 6 000, about 2 000 tokens, leaving about 1 500 tokens for the reply). When a project is larger, the contents of its largest files are left out (all paths are still listed) and the model is asked to write every file it changes in full; edits to a file it cannot see are less reliable. To give it more, raise both: `OLLAMA_CONTEXT_LENGTH=8192` with `MODEL_CONTEXT_CHARS=16000`, or `16384` with `40000` (more memory, slower).
-- A small local model is slow (a few tokens per second on a 4 GB laptop GPU: several minutes per page) and makes mistakes; the preview shows the build log when its code does not compile.
+- A small local model is slow (a few tokens per second on a 4 GB laptop GPU: several minutes per page) and makes mistakes. When its code does not compile, the preview shows the build log; if an earlier version built, that version stays on screen under a "Last build failed" banner with the log. Files the sandbox cannot build (outside `src/`/`public/`, template files, case clashes, more than 40 files) are not saved and the reply says so.
+- A message may be at most 3/4 of `MODEL_CONTEXT_CHARS` long (4 500 characters by default); longer ones are rejected with the limit.
 - The model reads text only: image attachments are ignored.
-- Builds and running replies live in the server process: a restart rebuilds previews on demand and marks interrupted replies as stopped.
+- Builds and running replies live in the server process: a restart rebuilds previews on demand and marks interrupted replies as stopped. Run one HPT server process per database, and one HPT server per Docker host: at startup it removes every leftover sandbox container (label `hpt-sandbox=1`) on that host, including another server's running builds.
 
 ### Not available yet
 
