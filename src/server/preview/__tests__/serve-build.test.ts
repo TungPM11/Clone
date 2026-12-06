@@ -235,6 +235,28 @@ describe("static preview serving", () => {
     expect(viaApp.status).toBe(404);
   });
 
+  it("in dev without PREVIEW_ORIGIN the preview host (127.0.0.1) serves only /preview/, never the app", async () => {
+    vi.stubEnv("PREVIEW_ORIGIN", "");
+    vi.stubEnv("NODE_ENV", "development");
+    try {
+      const at = (pathname: string) =>
+        proxy(
+          new NextRequest(`http://127.0.0.1:3001${pathname}`, {
+            headers: { host: "127.0.0.1:3001" },
+          }),
+        );
+      for (const pathname of ["/", "/login", "/api/chats", "/chats/x"]) {
+        expect((await at(pathname)).status, pathname).toBe(404);
+      }
+      const preview = await at(`/preview/${token}`);
+      expect(preview.status).toBe(200);
+      expect(preview.headers.get("x-middleware-next")).toBe("1");
+    } finally {
+      vi.stubEnv("PREVIEW_ORIGIN", `http://${PREVIEW_HOST}`);
+      vi.stubEnv("NODE_ENV", "test");
+    }
+  });
+
   it("sets the security headers on files and on status pages", async () => {
     const responses = [
       await serve([]),

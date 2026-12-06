@@ -13,10 +13,6 @@ function parseOrigin(value: string | undefined): URL | null {
   }
 }
 
-export function hasConfiguredPreviewOrigin(): boolean {
-  return parseOrigin(process.env.PREVIEW_ORIGIN) !== null;
-}
-
 export function getPreviewOrigin(appOrigin: string): string | null {
   const app = new URL(appOrigin);
   const configured = parseOrigin(process.env.PREVIEW_ORIGIN);
