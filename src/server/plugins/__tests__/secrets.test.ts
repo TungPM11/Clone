@@ -153,17 +153,50 @@ describe("secrets", () => {
     expect(() => encryptSecret("x".repeat(16_384))).not.toThrow();
   });
 
-  it("throws a configuration error in production without AUTH_SECRET", () => {
+  describe("AUTH_SECRET resolution per NODE_ENV", () => {
     const token = encryptSecret("abc");
-    vi.stubEnv("NODE_ENV", "production");
-    delete process.env.AUTH_SECRET;
-    expect(() => encryptSecret("abc")).toThrow("AUTH_SECRET is not set");
-    expect(() => decryptSecret(token)).toThrow("AUTH_SECRET is not set");
-    try {
-      decryptSecret(token);
-    } catch (error) {
-      expect(error).not.toBeInstanceOf(SecretUnreadableError);
-    }
+
+    it.each([undefined, "staging", "production"])(
+      "NODE_ENV=%s without AUTH_SECRET throws the configuration error",
+      (env) => {
+        vi.stubEnv("NODE_ENV", env);
+        delete process.env.AUTH_SECRET;
+        for (const run of [
+          () => encryptSecret("abc"),
+          () => decryptSecret(token),
+        ]) {
+          expect(run).toThrow("AUTH_SECRET is not set");
+          expect(run).not.toThrow(SecretUnreadableError);
+        }
+      },
+    );
+
+    it.each(["", undefined])(
+      "an empty or missing AUTH_SECRET is treated as missing (%s)",
+      (value) => {
+        vi.stubEnv("NODE_ENV", "production");
+        vi.stubEnv("AUTH_SECRET", value);
+        expect(() => encryptSecret("abc")).toThrow("AUTH_SECRET is not set");
+      },
+    );
+
+    it.each(["development", "test"])(
+      "NODE_ENV=%s without AUTH_SECRET uses the default",
+      (env) => {
+        vi.stubEnv("NODE_ENV", env);
+        delete process.env.AUTH_SECRET;
+        expect(decryptSecret(encryptSecret("hello"))).toBe("hello");
+      },
+    );
+
+    it.each([undefined, "development", "test", "staging", "production"])(
+      "an explicit AUTH_SECRET works under NODE_ENV=%s",
+      (env) => {
+        vi.stubEnv("NODE_ENV", env);
+        process.env.AUTH_SECRET = "explicit-secret";
+        expect(decryptSecret(encryptSecret("hello"))).toBe("hello");
+      },
+    );
   });
 
   it("maskSecret hides all but at most the last 4 characters", () => {

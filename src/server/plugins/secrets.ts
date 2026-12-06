@@ -32,9 +32,13 @@ export class SecretUnreadableError extends Error {
 let cachedKey: { secret: string; key: Buffer } | undefined;
 
 function getKey(): Buffer {
+  // Same rule as src/server/auth/auth.ts: the published default secret is
+  // only acceptable in development (and test); anywhere else a missing
+  // AUTH_SECRET is a configuration error, never a silent weak key.
+  const allowDefault =
+    process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
   const secret =
-    process.env.AUTH_SECRET ||
-    (process.env.NODE_ENV === "production" ? "" : DEV_DEFAULT_SECRET);
+    process.env.AUTH_SECRET || (allowDefault ? DEV_DEFAULT_SECRET : "");
   if (!secret) {
     throw new Error("AUTH_SECRET is not set");
   }
