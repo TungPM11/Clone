@@ -101,7 +101,7 @@ export function AuthCard({
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-sm space-y-6">
             <div className="space-y-2 text-center">
-              <LogoMark className="mx-auto size-9 text-xs lg:hidden" />
+              <LogoMark className="mx-auto h-16 lg:hidden" />
               <h1 className="font-semibold text-2xl tracking-tight">{title}</h1>
               <p className="text-muted-foreground text-sm">{description}</p>
             </div>

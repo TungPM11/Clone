@@ -12,7 +12,7 @@ export function LogoMark({ className }: LogoMarkProps) {
     <Image
       alt=""
       aria-hidden="true"
-      className={cn("size-6 shrink-0 object-contain", className)}
+      className={cn("h-6 w-auto shrink-0 dark:brightness-150", className)}
       height={418}
       priority
       src={LOGO_SRC}
@@ -30,7 +30,7 @@ export function Logo({ className }: LogoProps) {
     <span className={cn("inline-flex items-center", className)}>
       <Image
         alt="HPT - knowing IT"
-        className="h-8 w-auto"
+        className="h-11 w-auto dark:brightness-150"
         height={418}
         priority
         src={LOGO_SRC}

@@ -145,7 +145,7 @@ export function PromptComposer({
         value={composer.message}
         placeholder={placeholder}
         className={textareaClassName}
-        aria-label="Message v0"
+        aria-label="Message HPT"
         maxLength={MAX_PROMPT_LENGTH}
         enterKeyHint="send"
         autoFocus={autoFocus}

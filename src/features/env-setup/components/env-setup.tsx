@@ -32,7 +32,7 @@ export function EnvSetup({ envVars, envFileContent }: EnvSetupProps) {
       <div className="relative w-full max-w-lg space-y-6">
         <div className="space-y-3 text-center">
           <div className="mx-auto flex w-fit items-center gap-2">
-            <LogoMark className="size-8 text-[0.6875rem]" />
+            <LogoMark className="h-10" />
             <span className="flex size-8 items-center justify-center rounded-md bg-muted text-muted-foreground">
               <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} />
             </span>

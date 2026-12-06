@@ -87,7 +87,7 @@ export function AppHeader() {
             className="shrink-0 rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             aria-label="HPT home"
           >
-            <Logo />
+            <Logo className="[&>img]:h-8" />
           </Link>
           {status === "authenticated" && <ChatSelector />}
         </div>
