@@ -367,19 +367,47 @@ describe("buildProject (fake docker)", () => {
     }
   });
 
-  it("returns ok:false when docker is not available", async () => {
+  it("returns ok:false with a readable log when the docker CLI is missing", async () => {
     const run: DockerRunner = async () => {
-      throw new Error("spawn docker ENOENT");
+      throw Object.assign(new Error("spawn docker ENOENT"), {
+        code: "ENOENT",
+      });
     };
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const result = await buildProject(CHAT_ID, HELLO, { run, buildsDir });
-    expect(result).toEqual({
-      ok: false,
-      log: expect.stringContaining("ENOENT"),
-    });
+    expect(result.ok).toBe(false);
+    const log = result.ok ? "" : result.log;
+    expect(log).toMatch(/docker is not (installed|available)/i);
+    expect(log).not.toContain("spawn docker");
     // The cleanup `docker rm -f` also failed: logged, not thrown.
     expect(warn).toHaveBeenCalledOnce();
     warn.mockRestore();
+  });
+
+  it("says Docker is not running when the daemon cannot be reached", async () => {
+    for (const stderr of [
+      "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
+      'error during connect: Post "http://%2F%2F.%2Fpipe%2FdockerDesktopLinuxEngine/v1.47/containers/create": open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.',
+    ]) {
+      const { run } = fakeDocker({
+        create: async () => ({ code: 1, stderr }),
+      });
+      const result = await buildProject(CHAT_ID, HELLO, { run, buildsDir });
+      expect(result.ok ? "" : result.log).toMatch(/docker is not running/i);
+    }
+  });
+
+  it("names the missing sandbox image and how to build it", async () => {
+    const { run } = fakeDocker({
+      create: async () => ({
+        code: 1,
+        stderr: "Error response from daemon: No such image: hpt-sandbox:1",
+      }),
+    });
+    const result = await buildProject(CHAT_ID, HELLO, { run, buildsDir });
+    const log = result.ok ? "" : result.log;
+    expect(log).toContain(`Sandbox image ${SANDBOX_IMAGE} not found`);
+    expect(log).toContain("npx -y pnpm@10.34.9 sandbox:image");
   });
 });
 

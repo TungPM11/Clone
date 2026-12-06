@@ -346,6 +346,39 @@ describe("build queue", () => {
     expect(warn).toHaveBeenCalled();
   });
 
+  it("a failed startup sweep is retried before the next build, a good one is not", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    let dockerUp = false;
+    const calls: string[][] = [];
+    const run: DockerRunner = async (args) => {
+      calls.push(args);
+      if (!dockerUp) {
+        throw new Error("spawn docker ENOENT");
+      }
+      return { code: 0, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+    };
+    const builds = manualBuilds();
+    builds.build.mockImplementation(async (chatId: string) => ({
+      ok: true,
+      outDir: makeOutDir(chatId),
+    }));
+    const queue = queueWith({ build: builds.build, run });
+
+    queue.requestBuild(A);
+    await advance(500);
+    expect(calls).toHaveLength(1);
+
+    dockerUp = true;
+    queue.requestBuild(A);
+    await advance(500);
+    expect(calls).toHaveLength(2);
+
+    queue.requestBuild(A);
+    await advance(500);
+    expect(calls).toHaveLength(2);
+    expect(builds.build).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps the log of a successful build that skipped stored files", async () => {
     const builds = manualBuilds();
     builds.build.mockImplementation(async (chatId: string) => ({

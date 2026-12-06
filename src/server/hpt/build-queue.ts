@@ -155,9 +155,17 @@ export function createBuildQueue(
     });
   }
 
-  /** Once per queue (= per process): remove containers a crash left behind. */
+  /**
+   * Once per queue (= per process): remove containers a crash left behind.
+   * A sweep that failed (e.g. Docker was not running yet) is retried before
+   * the next build.
+   */
   function sweepOnce(): Promise<void> {
-    sweep ??= sweepContainers(deps.run);
+    sweep ??= sweepContainers(deps.run).then((ok) => {
+      if (!ok) {
+        sweep = undefined;
+      }
+    });
     return sweep;
   }
 
@@ -340,7 +348,8 @@ export function createBuildQueue(
   };
 }
 
-async function sweepContainers(run: DockerRunner): Promise<void> {
+/** Removes leftover sandbox containers; false when Docker could not be asked. */
+async function sweepContainers(run: DockerRunner): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SWEEP_TIMEOUT_MS);
   try {
@@ -352,11 +361,11 @@ async function sweepContainers(run: DockerRunner): Promise<void> {
       console.warn(
         `build-queue: docker ps failed: ${list.stderr.toString("utf8").trim()}`,
       );
-      return;
+      return false;
     }
     const ids = list.stdout.toString("utf8").split(/\s+/).filter(Boolean);
     if (ids.length === 0) {
-      return;
+      return true;
     }
     const removed = await run(["rm", "-f", ...ids], {
       signal: controller.signal,
@@ -366,8 +375,10 @@ async function sweepContainers(run: DockerRunner): Promise<void> {
         `build-queue: docker rm -f failed: ${removed.stderr.toString("utf8").trim()}`,
       );
     }
+    return true;
   } catch (error) {
     console.warn("build-queue: could not remove leftover sandboxes:", error);
+    return false;
   } finally {
     clearTimeout(timer);
   }

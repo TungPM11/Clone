@@ -412,7 +412,13 @@ async function runBuild(
       return { ok: false, log: tail(error.message) };
     }
     const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, log: tail(`Sandbox error: ${message}`) };
+    const code = (error as { code?: unknown } | null)?.code;
+    return {
+      ok: false,
+      log: tail(
+        describeDockerProblem(message, code) ?? `Sandbox error: ${message}`,
+      ),
+    };
   } finally {
     clearTimeout(timer);
     // Always, also after a failed or timed-out create: it may have left a
@@ -445,6 +451,33 @@ function packageFiles(files: readonly ProjectFile[]): Buffer | string {
   }
 }
 
+const DOCKER_MISSING =
+  "Docker is not installed or not on the PATH (the docker command was not found). Install and start Docker Desktop, then save a file or send a message to rebuild.";
+const DOCKER_DOWN =
+  "Docker is not running. Start Docker Desktop (or the Docker daemon), then save a file or send a message to rebuild.";
+const IMAGE_MISSING = `Sandbox image ${SANDBOX_IMAGE} not found: run \`npx -y pnpm@10.34.9 sandbox:image\` to build it, then rebuild.`;
+
+/** A readable build log for common Docker failures, or null. */
+export function describeDockerProblem(
+  text: string,
+  code?: unknown,
+): string | null {
+  if (code === "ENOENT" || /spawn docker ENOENT/i.test(text)) {
+    return DOCKER_MISSING;
+  }
+  if (/no such image|unable to find image/i.test(text)) {
+    return IMAGE_MISSING;
+  }
+  if (
+    /cannot connect to the docker daemon|error during connect|is the docker daemon running|docker_engine|dockerDesktopLinuxEngine/i.test(
+      text,
+    )
+  ) {
+    return DOCKER_DOWN;
+  }
+  return null;
+}
+
 /** create -> cp files in -> start -a -> cp dist out. Returns the dist tar. */
 async function runContainer(
   step: Step,
@@ -467,7 +500,10 @@ async function runContainer(
     SANDBOX_IMAGE,
   ]);
   if (create.code !== 0) {
-    throw new BuildFailure(`Could not create the sandbox:\n${output(create)}`);
+    throw new BuildFailure(
+      describeDockerProblem(output(create)) ??
+        `Could not create the sandbox:\n${output(create)}`,
+    );
   }
 
   const copyIn = await step(["cp", "-", `${name}:/app`], tar);
