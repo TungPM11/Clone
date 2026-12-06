@@ -35,7 +35,7 @@ export async function resetDb(): Promise<void> {
     await connection.end();
   }
   await getDb().execute(
-    sql`TRUNCATE TABLE hpt_files, hpt_messages, hpt_chats, chat_ownerships, users CASCADE`,
+    sql`TRUNCATE TABLE hpt_files, hpt_messages, hpt_chats, chat_ownerships, plugin_connections, env_variables, skills, users CASCADE`,
   );
 }
 

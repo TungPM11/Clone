@@ -1,5 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 import {
+  boolean,
   jsonb,
   pgTable,
   primaryKey,
@@ -9,6 +10,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { CatalogKind } from "@/server/plugins/catalog";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().notNull().defaultRandom(),
@@ -92,3 +94,73 @@ export const hpt_files = pgTable(
 );
 
 export type HptFile = InferSelectModel<typeof hpt_files>;
+
+export const plugin_connections = pgTable(
+  "plugin_connections",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    user_id: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 16 }).$type<CatalogKind>().notNull(),
+    catalog_id: varchar("catalog_id", { length: 128 }).notNull(),
+    name: varchar("name", { length: 160 }).notNull(),
+    config: jsonb("config")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    secret_encrypted: text("secret_encrypted"),
+    created_at: timestamp("created_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [unique().on(table.user_id, table.kind, table.catalog_id)],
+);
+
+export const env_variables = pgTable(
+  "env_variables",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    user_id: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 128 }).notNull(),
+    value_encrypted: text("value_encrypted").notNull(),
+    created_at: timestamp("created_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [unique().on(table.user_id, table.name)],
+);
+
+export type SkillSource = "catalog" | "custom" | "zip";
+
+export const skills = pgTable(
+  "skills",
+  {
+    id: uuid("id").primaryKey().notNull().defaultRandom(),
+    user_id: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    slug: varchar("slug", { length: 80 }).notNull(),
+    name: varchar("name", { length: 160 }).notNull(),
+    description: text("description").notNull(),
+    content: text("content").notNull(),
+    source: varchar("source", { length: 16 }).$type<SkillSource>().notNull(),
+    catalog_id: varchar("catalog_id", { length: 128 }),
+    enabled: boolean("enabled").notNull().default(true),
+    created_at: timestamp("created_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+    updated_at: timestamp("updated_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [unique().on(table.user_id, table.slug)],
+);
