@@ -23,7 +23,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "^22.12.0"
           cache: pnpm
 
       - name: Install dependencies
@@ -37,3 +37,49 @@ jobs:
 
       - name: React Doctor
         run: pnpm lint:react
+
+  test:
+    name: unit tests
+    runs-on: ubuntu-latest
+
+    # Throwaway database for the unit tests (CI only, not a secret). The
+    # Docker sandbox and E2E suites need HPT_E2E and are skipped here.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: hpt
+          POSTGRES_PASSWORD: hpt
+          POSTGRES_DB: hpt_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hpt -d hpt_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      POSTGRES_URL_TEST: postgres://hpt:hpt@localhost:5432/hpt_test
+      AUTH_SECRET: ci-only-test-secret
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "^22.12.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        run: pnpm test
