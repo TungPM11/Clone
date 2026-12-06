@@ -7,6 +7,7 @@ import {
   toChat,
 } from "@/server/db/queries/hpt-store";
 import { forgetChat } from "@/server/hpt/build-queue";
+import { generationHub } from "@/server/hpt/generation-hub";
 import { abortChatGeneration } from "@/server/hpt/generation-registry";
 import { HttpError } from "@/server/http/errors";
 import { parseJsonBody } from "@/server/http/request";
@@ -54,6 +55,7 @@ export const DELETE = handleRoute(
     const { chatId } = await authorizeChatRoute(request, params);
 
     abortChatGeneration(chatId);
+    generationHub.forget(chatId);
     await deleteChat(chatId);
     await forgetChat(chatId);
 

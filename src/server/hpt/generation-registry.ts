@@ -46,11 +46,6 @@ export function acquireGeneration(chatId: string): GenerationHandle {
   };
 }
 
-/** True while the chat's generation slot is held. */
-export function isGenerating(chatId: string): boolean {
-  return active.has(chatId);
-}
-
 /** Aborts the running generation of that message; false if none is running. */
 export function stopGeneration(chatId: string, messageId: string): boolean {
   const entry = active.get(chatId);

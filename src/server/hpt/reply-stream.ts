@@ -5,9 +5,9 @@ import { deleteChat } from "@/server/db/queries/hpt-store";
 import { HttpError } from "@/server/http/errors";
 import { requestBuild } from "./build-queue";
 import { generateReply } from "./generate";
+import { generationHub } from "./generation-hub";
 import { checkModel } from "./model";
-import { startEventStream } from "./start-stream";
-import type { HptStreamEvent } from "./stream-encoder";
+import { encodeEventStream, type HptStreamEvent } from "./stream-encoder";
 
 /** 503 `model_unavailable` when the model server is down or lacks the model. */
 export async function assertModelAvailable(): Promise<void> {
@@ -52,20 +52,36 @@ export interface StreamReplyInput {
 }
 
 /**
- * Runs `generateReply` for the request and answers with the v0 event stream.
- * Errors on start (409 busy, 404, database) are thrown as HTTP errors; the
- * request's signal (client gone) stops the generation.
+ * Starts `generateReply` as a detached run (see `generationHub`) and answers
+ * with the v0 event stream of a subscription to it. Errors on start (409 busy,
+ * 404, database) are thrown as HTTP errors. The request's signal only detaches
+ * this response: the generation goes on until it ends or the stop route or a
+ * chat delete aborts it, as the v0 API behaved (the new-chat page aborts the
+ * create request on purpose once it knows the chat id, then resumes).
  */
-export function streamReply(
+export async function streamReply(
   { chatId, message, newChat }: StreamReplyInput,
   signal: AbortSignal,
 ): Promise<Response> {
   const events = generateReply(
-    { chatId, message, newChat, signal },
+    { chatId, message, newChat },
     { onFilesChanged: requestBuild },
   );
-  return startEventStream(
+  const subscription = await generationHub.start(
+    chatId,
     newChat ? deleteChatOnEarlyFailure(chatId, events) : events,
-    signal,
   );
+  return encodeEventStream(subscription, signal);
+}
+
+/**
+ * Re-attaches to a chat's running reply: replays its events from the first
+ * (the `chat` snapshot) and follows it live. Null when no reply is running.
+ */
+export function resumeReply(
+  chatId: string,
+  signal: AbortSignal,
+): Response | null {
+  const subscription = generationHub.subscribeActive(chatId);
+  return subscription ? encodeEventStream(subscription, signal) : null;
 }

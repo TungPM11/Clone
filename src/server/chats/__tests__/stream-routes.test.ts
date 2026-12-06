@@ -29,6 +29,7 @@ vi.mock("@/server/http/request", async (importOriginal) => {
 });
 vi.mock("@/server/hpt/build-queue", () => ({
   requestBuild: mocks.requestBuild,
+  forgetChat: vi.fn(async () => undefined),
 }));
 vi.mock("@/server/db/queries/hpt-store", async (importOriginal) => {
   const actual =
@@ -50,6 +51,7 @@ import { PATCH as patchFiles } from "@/app/api/chats/[chatId]/files/route";
 import { POST as stopRoute } from "@/app/api/chats/[chatId]/messages/[messageId]/stop/route";
 import { POST as sendRoute } from "@/app/api/chats/[chatId]/messages/route";
 import { POST as resumeRoute } from "@/app/api/chats/[chatId]/resume/route";
+import { DELETE as deleteRoute } from "@/app/api/chats/[chatId]/route";
 import { POST as createRoute } from "@/app/api/chats/route";
 import { API_ERROR_CODES } from "@/lib/api-error-codes";
 import { getDb } from "@/server/db/connection";
@@ -60,7 +62,11 @@ import {
 } from "@/server/db/queries/hpt-store";
 import { hpt_chats, hpt_messages } from "@/server/db/schema";
 import { MODEL_TRUNCATED_CODE } from "@/server/hpt/generate";
-import { acquireGeneration } from "@/server/hpt/generation-registry";
+import { generationHub } from "@/server/hpt/generation-hub";
+import {
+  abortChatGeneration,
+  acquireGeneration,
+} from "@/server/hpt/generation-registry";
 import { createTestUser, resetDb } from "@/test/db";
 import {
   type FakeModelScript,
@@ -271,29 +277,34 @@ describe("POST /api/chats (create)", () => {
     expect(errors).toHaveBeenCalled();
   });
 
-  it("a client abort stops the generation (status stopped)", async () => {
-    const server = await startModel(["Working on it"], { hang: true });
+  it("aborting the create response right after the chat event does not stop the generation", async () => {
+    await startModel(
+      ["Here.\n", block("src/App.tsx", "export default 2;"), "Done."],
+      { chunkDelayMs: 20 },
+    );
     const controller = new AbortController();
 
     const res = await createRoute(
       post({ message: "Build" }, controller.signal),
     );
     expect(res.status).toBe(200);
-    const result = readV0Stream(res);
-    const final = result.final.catch(() => undefined);
-    await waitFor(() => server.requests.length === 1);
+    // Like the SDK's onChatCreated stop(): read the chat event, then abort.
+    const reader = res.body?.getReader();
+    const first = await reader?.read();
+    expect(new TextDecoder().decode(first?.value)).toContain('"object":"chat"');
+    controller.abort();
+    await reader?.cancel();
+
     const [chat] = await chatRows();
     const chatId = chat?.id as string;
-
-    controller.abort();
-    await final;
     await waitFor(async () => {
       const [row] = await assistantRows(chatId);
-      return row?.status !== "streaming" && isIdle(chatId);
+      return row?.status === "done" && isIdle(chatId);
     });
-    const [row] = await assistantRows(chatId);
-    expect(row?.status).toBe("stopped");
-    await waitFor(() => server.openConnections() === 0);
+    expect((await listFiles(chatId)).files.map((f) => f.path)).toEqual([
+      "src/App.tsx",
+    ]);
+    expect(mocks.requestBuild).toHaveBeenCalledWith(chatId);
   });
 });
 
@@ -345,7 +356,25 @@ describe("POST /api/chats/:chatId/messages (send)", () => {
     );
 
     await first.body?.cancel();
+    // Cancelling only detaches the response; the generation keeps running.
+    expect(isIdle(chat.id)).toBe(false);
+    abortChatGeneration(chat.id);
     await waitFor(() => isIdle(chat.id));
+  });
+
+  it("a response that is never read does not block the generation", async () => {
+    await startModel(["Hello ", "there\n", block("src/A.tsx", "export {}")]);
+    const chat = await createChat(userId);
+
+    const res = await sendRoute(post({ message: "hi" }), ctx(chat.id));
+    expect(res.status).toBe(200);
+
+    await waitFor(async () => {
+      const [row] = await assistantRows(chat.id);
+      return row?.status === "done" && isIdle(chat.id);
+    });
+    expect((await listFiles(chat.id)).files).toHaveLength(1);
+    await res.body?.cancel();
   });
 
   it("send with the model unavailable returns 503 before saving anything", async () => {
@@ -434,6 +463,9 @@ describe("POST stop", () => {
   it("stop aborts the generation and the message becomes stopped", async () => {
     const chat = await createChat(userId);
     const { server, final, messageId } = await startHangingSend(chat.id);
+    const resumed = await resumeRoute(post({}), ctx(chat.id));
+    expect(resumed.status).toBe(200);
+    const resumedFinal = readV0Stream(resumed).final;
 
     const res = await stopRoute(post({}), stopCtx(chat.id, messageId));
     expect(res.status).toBe(200);
@@ -441,6 +473,7 @@ describe("POST stop", () => {
 
     const snapshot = await final;
     expect(snapshot.status).toBe("done");
+    expect((await resumedFinal).status).toBe("done");
     const [row] = await assistantRows(chat.id);
     expect(row?.id).toBe(messageId);
     expect(row?.status).toBe("stopped");
@@ -488,21 +521,97 @@ describe("POST resume", () => {
     expect(await res.text()).toBe("");
   });
 
-  it("returns 409 while a reply is being generated (no re-attach)", async () => {
+  async function startSlowSend(chatId: string) {
+    const server = await startModel(
+      [
+        "First ",
+        "part.\n",
+        block("src/App.tsx", "export default 3;"),
+        "Then ",
+        "more ",
+        "text.",
+      ],
+      { chunkDelayMs: 30 },
+    );
+    const res = await sendRoute(post({ message: "go" }), ctx(chatId));
+    expect(res.status).toBe(200);
+    return { server, res };
+  }
+
+  it("mid-generation it replays from the start and ends with the persisted parts", async () => {
     const chat = await createChat(userId);
-    const handle = acquireGeneration(chat.id);
-    try {
-      const res = await resumeRoute(post({}), ctx(chat.id));
-      expect(res.status).toBe(409);
-      expect((await res.json()).message).toBeTruthy();
-    } finally {
-      handle.release();
-    }
+    const { server, res } = await startSlowSend(chat.id);
+    await res.body?.cancel(); // the original client went away
+    await waitFor(() => server.requests.length === 1);
+
+    const resumed = await resumeRoute(post({}), ctx(chat.id));
+    expect(resumed.status).toBe(200);
+    expect(resumed.headers.get("content-type")).toContain("text/event-stream");
+    const final = await readV0Stream(resumed).final;
+
+    expect(final.chat?.id).toBe(chat.id);
+    const [row] = await assistantRows(chat.id);
+    expect(row?.status).toBe("done");
+    expect(final.parts).toEqual(row?.parts);
+    expect(final.parts as Parts).toContainEqual(
+      expect.objectContaining({ type: "file-edit", path: "src/App.tsx" }),
+    );
+  });
+
+  it("two concurrent subscribers both get the full stream", async () => {
+    const chat = await createChat(userId);
+    const { res } = await startSlowSend(chat.id);
+    const resumed = await resumeRoute(post({}), ctx(chat.id));
+    expect(resumed.status).toBe(200);
+
+    const [a, b] = await Promise.all([
+      readV0Stream(res).final,
+      readV0Stream(resumed).final,
+    ]);
+    expect(a.parts).toEqual(b.parts);
+    expect(a.chat?.id).toBe(chat.id);
+    expect(b.chat?.id).toBe(chat.id);
+    const [row] = await assistantRows(chat.id);
+    expect(b.parts).toEqual(row?.parts);
+  });
+
+  it("returns 204 after the reply finished, even while its run is retained", async () => {
+    await startModel(["Done."]);
+    const chat = await createChat(userId);
+    const res = await sendRoute(post({ message: "hi" }), ctx(chat.id));
+    await readV0Stream(res).final;
+    expect(generationHub.has(chat.id)).toBe(true);
+
+    const resumed = await resumeRoute(post({}), ctx(chat.id));
+    expect(resumed.status).toBe(204);
   });
 
   it("returns 403 for another user's chat", async () => {
     const chat = await createChat(await createTestUser());
     expect((await resumeRoute(post({}), ctx(chat.id))).status).toBe(403);
+  });
+});
+
+describe("DELETE chat during a run", () => {
+  it("aborts the generation and clears the hub entry", async () => {
+    const server = await startModel(["Working"], { hang: true });
+    const chat = await createChat(userId);
+    const res = await sendRoute(post({ message: "go" }), ctx(chat.id));
+    const final = readV0Stream(res).final.catch((e: unknown) => e);
+    await waitFor(() => server.requests.length === 1);
+    expect(generationHub.has(chat.id)).toBe(true);
+
+    const deleted = await deleteRoute(
+      new Request("http://localhost/api/x", { method: "DELETE" }),
+      ctx(chat.id),
+    );
+    expect(deleted.status).toBe(200);
+    expect(generationHub.has(chat.id)).toBe(false);
+    await final;
+    await waitFor(() => isIdle(chat.id));
+    expect(generationHub.has(chat.id)).toBe(false);
+    expect(await chatRows()).toEqual([]);
+    await waitFor(() => server.openConnections() === 0);
   });
 });
 
