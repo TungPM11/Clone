@@ -10,6 +10,10 @@ import {
   listFiles,
   upsertFiles,
 } from "@/server/db/queries/hpt-store";
+import {
+  insertSkill,
+  setSkillEnabled,
+} from "@/server/db/queries/plugins-store";
 import { hpt_messages } from "@/server/db/schema";
 import { HttpError } from "@/server/http/errors";
 import { createTestUser, resetDb } from "@/test/db";
@@ -37,6 +41,24 @@ vi.mock("@/server/db/queries/hpt-store", async (importOriginal) => {
       store.upsertError
         ? Promise.reject(store.upsertError)
         : actual.upsertFiles(...args),
+  };
+});
+
+// Lets a test make listEnabledSkills reject (the skills table failing).
+const skillsStore = vi.hoisted(() => ({
+  loadError: undefined as Error | undefined,
+}));
+vi.mock("@/server/db/queries/plugins-store", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/db/queries/plugins-store")>();
+  return {
+    ...actual,
+    listEnabledSkills: (
+      ...args: Parameters<typeof actual.listEnabledSkills>
+    ) =>
+      skillsStore.loadError
+        ? Promise.reject(skillsStore.loadError)
+        : actual.listEnabledSkills(...args),
   };
 });
 
@@ -843,5 +865,85 @@ ${EDIT_REMINDER}`,
     }
     expect(server.openConnections()).toBe(0);
     acquireGeneration(chatId).release();
+  });
+});
+
+describe("generateReply with skills", () => {
+  const skillInput = (slug: string, name: string) => ({
+    slug,
+    name,
+    description: `Describes ${name}`,
+    content: `---\nname: ${name}\n---\nSecret body of ${name}.`,
+    source: "custom" as const,
+    catalogId: null,
+  });
+
+  async function send(): Promise<{ system: string; all: string }> {
+    const server = await startFakeModelServer(["Done."]);
+    servers.push(server);
+    const events = await collect(
+      generateReply(
+        { chatId, message: "Build a page" },
+        {
+          streamModel: (turns, opts) =>
+            streamModel(turns, {
+              ...opts,
+              config: { baseUrl: server.baseUrl, model: "qwen2.5-coder:7b" },
+            }),
+        },
+      ),
+    );
+    expect(events.some((e) => e.object === "error")).toBe(false);
+    expect((await assistantRow()).status).toBe("done");
+    const sent = (server.requests[0] as { messages: ChatTurn[] }).messages;
+    return {
+      system: sent[0]?.content ?? "",
+      all: sent.map((m) => m.content).join("\n"),
+    };
+  }
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    skillsStore.loadError = undefined;
+  });
+
+  it("generateReply loads the owner's enabled skills: enabled present, DISABLED and another user's absent", async () => {
+    const mine = await insertSkill(userId, skillInput("on", "Brand Voice"));
+    const off = await insertSkill(userId, skillInput("off", "Disabled One"));
+    await setSkillEnabled(userId, off.id, false);
+    const other = await createTestUser();
+    await insertSkill(other, skillInput("theirs", "Foreign Skill"));
+    expect(mine.enabled).toBe(true);
+
+    const { system, all } = await send();
+    expect(system).toContain("Active skills");
+    expect(system).toContain("- Brand Voice: Describes Brand Voice");
+    expect(all).not.toContain("Disabled One");
+    expect(all).not.toContain("Foreign Skill");
+  });
+
+  it("SKILLS_CHARS=0 removes the skills from the prompt", async () => {
+    await insertSkill(userId, skillInput("on", "Brand Voice"));
+    vi.stubEnv("SKILLS_CHARS", "0");
+    const { system } = await send();
+    expect(system).not.toContain("Brand Voice");
+    expect(system).not.toContain("Active skills");
+  });
+
+  it("a DB failure while loading skills still completes the reply and logs no content", async () => {
+    await insertSkill(userId, skillInput("on", "Brand Voice"));
+    skillsStore.loadError = new Error("connection reset: Secret body");
+    const error = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const { system } = await send();
+    expect(system).not.toContain("Brand Voice");
+    const logged = JSON.stringify([...error.mock.calls, ...warn.mock.calls]);
+    expect(logged).not.toContain("Brand Voice");
+    expect(logged).not.toContain("Secret body");
+    expect(error.mock.calls.length + warn.mock.calls.length).toBeGreaterThan(0);
+    error.mockRestore();
+    warn.mockRestore();
   });
 });

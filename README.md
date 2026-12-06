@@ -82,6 +82,7 @@ Open [http://localhost:3000](http://localhost:3000), create an account and descr
 | `MODEL_API_KEY` | Optional | Bearer token, only for servers that require one |
 | `MODEL_IDLE_TIMEOUT_MS` | Optional | Cancel a reply when the model sends nothing for this long, including while it loads (default `180000`) |
 | `MODEL_CONTEXT_CHARS` | Optional | Characters of files, history and message sent with each prompt, besides the system prompt (default `6000`, sized for Ollama's default 4096-token context; see [Limits](#limits)) |
+| `SKILLS_CHARS` | Optional | Characters of the system prompt given to your enabled skills: names and descriptions first, short excerpts if room remains; the file context shrinks by the same amount (default `1200`, `0` disables skills, maximum `20000`) |
 | `HPT_DATA_DIR` | Optional | Where preview builds are written (default `.hpt-data`) |
 | `PREVIEW_ORIGIN` | Production | A **different site** that points at the same server, e.g. `https://preview-myapp.com`. Generated apps run there so they can't touch your app's cookies |
 | `APP_ORIGIN` | Optional | Public URL of the app when it runs behind a proxy |

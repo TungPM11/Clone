@@ -11,11 +11,17 @@ import {
   updateMessage,
   upsertFiles,
 } from "@/server/db/queries/hpt-store";
+import { listEnabledSkills } from "@/server/db/queries/plugins-store";
 import type { HptMessageStatus } from "@/server/db/schema";
 import { HttpError } from "@/server/http/errors";
 import { createFileBlockParser, type ParserEvent } from "./file-block-parser";
 import { acquireGeneration } from "./generation-registry";
-import { type ChatTurn, getContextChars, streamModel } from "./model";
+import {
+  type ChatTurn,
+  getContextChars,
+  getSkillsChars,
+  streamModel,
+} from "./model";
 import { admitFileError } from "./project-files";
 import { buildTurns, MAX_HISTORY_MESSAGES } from "./prompt";
 import { type HptStreamEvent, partsDelta } from "./stream-encoder";
@@ -330,13 +336,39 @@ function makeTitle(message: string): string {
   return message.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX_LENGTH).trim();
 }
 
+/**
+ * The chat owner's enabled skills. A failure must not fail the reply: it is
+ * logged without any skill content and the reply goes on without skills.
+ */
+async function loadSkills(
+  chatId: string,
+): Promise<{ name: string; description: string; content: string }[]> {
+  try {
+    const chat = await getChat(chatId);
+    if (!chat) {
+      return [];
+    }
+    const rows = await listEnabledSkills(chat.user_id);
+    return rows.map((r) => ({
+      name: r.name,
+      description: r.description,
+      content: r.content,
+    }));
+  } catch {
+    console.error("Could not load the enabled skills; continuing without them");
+    return [];
+  }
+}
+
 async function prepareTurns(
   chatId: string,
   message: string,
 ): Promise<{ turns: ChatTurn[]; known: Set<string> }> {
-  const [{ messages }, { files }] = await Promise.all([
+  const skillsChars = getSkillsChars();
+  const [{ messages }, { files }, skills] = await Promise.all([
     listMessages(chatId, { limit: MAX_HISTORY_MESSAGES }),
     listFiles(chatId),
+    skillsChars > 0 ? loadSkills(chatId) : Promise.resolve([]),
   ]);
   const history = messages
     .reverse()
@@ -351,6 +383,8 @@ async function prepareTurns(
     files: files.map((f) => ({ path: f.path, content: f.content })),
     userMessage: message,
     budget: getContextChars(),
+    skills,
+    skillsBudget: skillsChars,
   });
   return { turns, known: new Set(files.map((f) => f.path)) };
 }

@@ -7,6 +7,7 @@ import {
 } from "@/test/fake-model-server";
 import {
   DEFAULT_CONTEXT_CHARS,
+  DEFAULT_SKILLS_CHARS,
   MAX_CONTEXT_CHARS,
   MIN_CONTEXT_CHARS,
 } from "../limits";
@@ -16,8 +17,10 @@ import {
   getContextChars,
   getModelConfig,
   getModelIdleTimeoutMs,
+  getSkillsChars,
   type ModelConfig,
   resetContextCharsWarningForTests,
+  resetSkillsCharsWarningForTests,
   streamModel,
 } from "../model";
 
@@ -486,6 +489,44 @@ describe("getContextChars (MODEL_CONTEXT_CHARS)", () => {
     expect(
       getContextChars(env({ MODEL_CONTEXT_CHARS: String(MAX_CONTEXT_CHARS) })),
     ).toBe(MAX_CONTEXT_CHARS);
+    warn.mockRestore();
+  });
+});
+
+describe("getSkillsChars (SKILLS_CHARS)", () => {
+  it("defaults to 1200", () => {
+    expect(getSkillsChars(env({}))).toBe(DEFAULT_SKILLS_CHARS);
+    expect(DEFAULT_SKILLS_CHARS).toBe(1_200);
+  });
+
+  it("reads an integer override, trimmed; 0 disables", () => {
+    expect(getSkillsChars(env({ SKILLS_CHARS: " 3000 " }))).toBe(3_000);
+    expect(getSkillsChars(env({ SKILLS_CHARS: "0" }))).toBe(0);
+    expect(getSkillsChars(env({ SKILLS_CHARS: "20000" }))).toBe(20_000);
+  });
+
+  it("treats empty and whitespace as unset without logging", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(getSkillsChars(env({ SKILLS_CHARS: "" }))).toBe(
+      DEFAULT_SKILLS_CHARS,
+    );
+    expect(getSkillsChars(env({ SKILLS_CHARS: "   " }))).toBe(
+      DEFAULT_SKILLS_CHARS,
+    );
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("falls back to the default on invalid values and logs once", () => {
+    resetSkillsCharsWarningForTests();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const value of ["abc", "12.5", "-1", "20001", "1e3"]) {
+      expect(getSkillsChars(env({ SKILLS_CHARS: value }))).toBe(
+        DEFAULT_SKILLS_CHARS,
+      );
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("SKILLS_CHARS");
     warn.mockRestore();
   });
 });
