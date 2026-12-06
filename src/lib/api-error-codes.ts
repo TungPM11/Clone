@@ -5,6 +5,7 @@ export const API_ERROR_CODES = {
   v0ApiKeyInvalid: "v0_api_key_invalid",
   migrationRequired: "migration_required",
   legacyChat: "legacy_chat",
+  modelUnavailable: "model_unavailable",
 } as const;
 
 export type ApiErrorCode =

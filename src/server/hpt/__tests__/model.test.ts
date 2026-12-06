@@ -1,0 +1,272 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { API_ERROR_CODES } from "@/lib/api-error-codes";
+import { HttpError } from "@/server/http/errors";
+import {
+  type FakeModelServer,
+  startFakeModelServer,
+} from "@/test/fake-model-server";
+import {
+  type ChatTurn,
+  checkModel,
+  getModelConfig,
+  type ModelConfig,
+  streamModel,
+} from "../model";
+
+const env = (vars: Record<string, string>): NodeJS.ProcessEnv => ({
+  NODE_ENV: "test",
+  ...vars,
+});
+const turns: ChatTurn[] = [{ role: "user", content: "hi" }];
+const servers: FakeModelServer[] = [];
+
+async function start(...args: Parameters<typeof startFakeModelServer>) {
+  const s = await startFakeModelServer(...args);
+  servers.push(s);
+  return s;
+}
+const cfg = (
+  s: FakeModelServer,
+  extra?: Partial<ModelConfig>,
+): ModelConfig => ({
+  baseUrl: s.baseUrl,
+  model: "qwen2.5-coder:7b",
+  ...extra,
+});
+
+async function collect(it: AsyncIterable<string>) {
+  const out: string[] = [];
+  for await (const d of it) {
+    out.push(d);
+  }
+  return out;
+}
+
+async function waitFor(cond: () => boolean, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((s) => s.close()));
+});
+
+describe("getModelConfig", () => {
+  it("uses defaults http://localhost:11434/v1 and qwen2.5-coder:7b", () => {
+    expect(getModelConfig(env({}))).toEqual({
+      baseUrl: "http://localhost:11434/v1",
+      model: "qwen2.5-coder:7b",
+      apiKey: undefined,
+    });
+  });
+
+  it("trims values and treats empty strings as unset", () => {
+    expect(
+      getModelConfig(
+        env({
+          MODEL_BASE_URL: "  http://x:1/v1/ ",
+          MODEL_NAME: "  ",
+          MODEL_API_KEY: " k ",
+        }),
+      ),
+    ).toEqual({
+      baseUrl: "http://x:1/v1",
+      model: "qwen2.5-coder:7b",
+      apiKey: "k",
+    });
+    expect(
+      getModelConfig(env({ MODEL_BASE_URL: "", MODEL_API_KEY: "" })).apiKey,
+    ).toBeUndefined();
+  });
+});
+
+describe("streamModel", () => {
+  it("streamModel yields deltas in order", async () => {
+    const s = await start(["Hel", "lo", " world"]);
+    expect(await collect(streamModel(turns, { config: cfg(s) }))).toEqual([
+      "Hel",
+      "lo",
+      " world",
+    ]);
+    expect(s.requests[0]).toEqual({
+      model: "qwen2.5-coder:7b",
+      messages: turns,
+      stream: true,
+    });
+    expect(s.authHeaders[0]).toBeUndefined();
+  });
+
+  it("sends the bearer token only when an api key is set", async () => {
+    const s = await start(["a"]);
+    await collect(streamModel(turns, { config: cfg(s, { apiKey: "sekret" }) }));
+    expect(s.authHeaders[0]).toBe("Bearer sekret");
+  });
+
+  it("parses lines split across network chunks", async () => {
+    const s = await start(["abc", "déf", "ghi"], { splitLines: true });
+    expect(await collect(streamModel(turns, { config: cfg(s) }))).toEqual([
+      "abc",
+      "déf",
+      "ghi",
+    ]);
+  });
+
+  it("ignores empty deltas, role-only chunks and comments", async () => {
+    const body = [
+      ": comment",
+      "",
+      'data: {"choices":[{"delta":{"role":"assistant"}}]}',
+      'data: {"choices":[]}',
+      "data: not-json",
+      'data: {"choices":[{"delta":{"content":"ok"}}]}',
+      "data: [DONE]",
+      'data: {"choices":[{"delta":{"content":"after"}}]}',
+      "",
+    ].join("\n");
+    const s = await start({ status: 200, body });
+    expect(await collect(streamModel(turns, { config: cfg(s) }))).toEqual([
+      "ok",
+    ]);
+  });
+
+  it("aborting the signal stops iteration and closes the connection", async () => {
+    const s = await start(["a", "b", "c", "d"], {
+      chunkDelayMs: 40,
+      hang: true,
+    });
+    const ac = new AbortController();
+    const out: string[] = [];
+    for await (const d of streamModel(turns, {
+      config: cfg(s),
+      signal: ac.signal,
+    })) {
+      out.push(d);
+      if (out.length === 1) {
+        ac.abort();
+      }
+    }
+    expect(out.length).toBeLessThan(4);
+    await waitFor(() => s.openConnections() === 0);
+    expect(s.openConnections()).toBe(0);
+  });
+
+  it("an already-aborted signal ends without throwing", async () => {
+    const s = await start(["a"]);
+    const ac = new AbortController();
+    ac.abort();
+    expect(
+      await collect(streamModel(turns, { config: cfg(s), signal: ac.signal })),
+    ).toEqual([]);
+  });
+
+  it("return() on the iterator aborts the request", async () => {
+    const s = await start(["a", "b", "c"], { chunkDelayMs: 30, hang: true });
+    const it = streamModel(turns, { config: cfg(s) })[Symbol.asyncIterator]();
+    expect((await it.next()).value).toBe("a");
+    expect(s.openConnections()).toBe(1);
+    await it.return?.();
+    await waitFor(() => s.openConnections() === 0);
+    expect(s.openConnections()).toBe(0);
+  });
+
+  it("streamModel to a closed port throws HttpError 503 with modelUnavailable", async () => {
+    const s = await start(["a"]);
+    const config = cfg(s);
+    await s.close();
+    const err = await collect(streamModel(turns, { config })).catch((e) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(err.code).toBe(API_ERROR_CODES.modelUnavailable);
+  });
+
+  it("default localhost URL error explains how to start Ollama", async () => {
+    const err = await collect(
+      streamModel(turns, {
+        config: { baseUrl: "http://localhost:11434/v1", model: "m" },
+        connectTimeoutMs: 1,
+      }),
+    ).catch((e) => e);
+    expect(err.status).toBe(503);
+    expect(err.message).toContain("ollama serve");
+    expect(err.message).toContain("ollama pull m");
+  });
+
+  it("non-2xx maps to 503 without leaking the api key", async () => {
+    const s = await start({ status: 500, body: "boom sekret" });
+    const err = await collect(
+      streamModel(turns, { config: cfg(s, { apiKey: "sekret" }) }),
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(503);
+    expect(err.code).toBe(API_ERROR_CODES.modelUnavailable);
+    expect(err.message).toContain("500");
+    expect(err.message).not.toContain("sekret");
+  });
+
+  it("times out waiting for response headers", async () => {
+    const http = await import("node:http");
+    const srv = http.createServer(() => undefined);
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    const port = (srv.address() as import("node:net").AddressInfo).port;
+    try {
+      const err = await collect(
+        streamModel(turns, {
+          config: { baseUrl: `http://127.0.0.1:${port}/v1`, model: "m" },
+          connectTimeoutMs: 100,
+        }),
+      ).catch((e) => e);
+      expect(err.status).toBe(503);
+      expect(err.message).toMatch(/respond/i);
+    } finally {
+      srv.closeAllConnections();
+      await new Promise((r) => srv.close(r));
+    }
+  });
+});
+
+describe("checkModel", () => {
+  it("returns ok when the model is listed", async () => {
+    const s = await start(["a"]);
+    expect(await checkModel(cfg(s))).toEqual({ ok: true });
+  });
+
+  it("matches a tagless id against name:latest", async () => {
+    const s = await start(["a"], { models: ["llama3:latest"] });
+    expect(await checkModel(cfg(s, { model: "llama3" }))).toEqual({ ok: true });
+  });
+
+  it("matches case-sensitively", async () => {
+    const s = await start(["a"], { models: ["Qwen2.5-coder:7b"] });
+    const r = await checkModel(cfg(s));
+    expect(r).toMatchObject({ ok: false, reason: "model-missing" });
+  });
+
+  it("checkModel reports model-missing when /models lacks the model", async () => {
+    const s = await start(["a"], { models: ["other:1b"] });
+    const r = await checkModel(cfg(s));
+    expect(r).toMatchObject({ ok: false, reason: "model-missing" });
+    expect((r as { message: string }).message).toContain(
+      "ollama pull qwen2.5-coder:7b",
+    );
+  });
+
+  it("checkModel reports unreachable on connection refused", async () => {
+    const s = await start(["a"]);
+    const config = cfg(s);
+    await s.close();
+    expect(await checkModel(config)).toMatchObject({
+      ok: false,
+      reason: "unreachable",
+    });
+  });
+
+  it("reports unreachable when /models returns an error", async () => {
+    const s = await start(["a"], { modelsStatus: 500 });
+    expect(await checkModel(cfg(s))).toMatchObject({
+      ok: false,
+      reason: "unreachable",
+    });
+  });
+});
