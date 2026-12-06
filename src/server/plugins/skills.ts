@@ -132,11 +132,49 @@ function readFrontMatter(lines: string[]): {
   return found;
 }
 
+/**
+ * Longest heading line examined. Names are cut at 160 characters anyway;
+ * the cap bounds the work per line whatever the input.
+ */
+const MAX_HEADING_SCAN = 1024;
+
+const isBlank = (char: string | undefined) => char === " " || char === "\t";
+
+/** Drops trailing `-` characters by index scanning (no regex backtracking). */
+function trimTrailingDashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "-") {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+/**
+ * The text of an ATX level-1 heading (`# Title`, optional closing `#`s),
+ * or null. Linear string handling only: a regex with a lazy group followed
+ * by optional whitespace runs backtracks quadratically on long lines.
+ */
+function headingText(line: string): string | null {
+  if (line[0] !== "#" || !isBlank(line[1])) {
+    return null;
+  }
+  let text = line.slice(1, MAX_HEADING_SCAN).trim();
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") {
+    end -= 1;
+  }
+  // A closing sequence counts only when separated by a space or tab.
+  if (end < text.length && (end === 0 || isBlank(text[end - 1]))) {
+    text = text.slice(0, end).trimEnd();
+  }
+  return text || null;
+}
+
 function firstHeading(body: string): string | null {
   for (const line of body.split("\n")) {
-    const match = /^#[ \t]+(.+?)(?:[ \t]+#+)?[ \t]*$/.exec(line);
-    if (match?.[1]) {
-      return match[1];
+    const text = headingText(line);
+    if (text) {
+      return text;
     }
   }
   return null;
@@ -207,7 +245,7 @@ export function parseSkillMarkdown(text: string): {
 /** Lowercase `[a-z0-9]` runs joined by `-`, at most 80 characters. */
 export function slugify(name: string): string {
   const runs = name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
-  const slug = runs.join("-").slice(0, MAX_SLUG_LENGTH).replace(/-+$/, "");
+  const slug = trimTrailingDashes(runs.join("-").slice(0, MAX_SLUG_LENGTH));
   return slug || "skill";
 }
 
@@ -216,7 +254,7 @@ function slugCandidate(base: string, attempt: number): string {
     return base;
   }
   const suffix = `-${attempt}`;
-  return `${base.slice(0, MAX_SLUG_LENGTH - suffix.length).replace(/-+$/, "")}${suffix}`;
+  return `${trimTrailingDashes(base.slice(0, MAX_SLUG_LENGTH - suffix.length))}${suffix}`;
 }
 
 export function toPublicSkill(row: SkillSummary | SkillRow): PublicSkill {

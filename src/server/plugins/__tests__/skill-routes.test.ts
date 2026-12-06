@@ -503,6 +503,18 @@ describe("skills api", () => {
     expect((await upload(fileForm(validZip(), "skill.bin"))).status).toBe(200);
   });
 
+  it("import: a heading built to backtrack (ReDoS) is handled fast", async () => {
+    const attack = zipSync({
+      "SKILL.md": strToU8(`# a${" ".repeat(102_000)}x`),
+    });
+    expect(attack.length).toBeLessThan(2_000);
+    const started = performance.now();
+    const res = await upload(fileForm(attack));
+    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(res.status).toBe(200);
+    expect((await res.json()).skill.name).toBe("a");
+  });
+
   it("import: a >1 MiB upload is rejected before reading", async () => {
     const extract = vi.spyOn(zipModule, "extractSkillFromZip");
 

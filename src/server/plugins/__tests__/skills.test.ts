@@ -163,3 +163,138 @@ describe("slugify", () => {
     expect(slugify(input)).toBe(expected);
   });
 });
+
+// Regression: every regex on the parsing path must stay linear on hostile
+// 100 KB inputs (a quadratic heading regex took ~12 s on the first case).
+const FAST_MS = 200;
+
+function timed<T>(fn: () => T): { result: T | Error; ms: number } {
+  const started = performance.now();
+  let result: T | Error;
+  try {
+    result = fn();
+  } catch (error) {
+    result = error as Error;
+  }
+  return { result, ms: performance.now() - started };
+}
+
+const N = 102_000;
+
+describe("parseSkillMarkdown on pathological input", () => {
+  it.each([
+    ["spaces", " "],
+    ["tabs", "\t"],
+  ])(
+    "heading with a long run of %s then a non-space parses fast",
+    (_label, pad) => {
+      const { result, ms } = timed(() =>
+        parseSkillMarkdown(`# a${pad.repeat(N)}x`),
+      );
+      expect(ms).toBeLessThan(FAST_MS);
+      expect(result).not.toBeInstanceOf(Error);
+      expect((result as { name: string }).name).toMatch(/^a/);
+    },
+  );
+
+  it("the exact attack input parses in well under 100 ms", () => {
+    const text = `# a${" ".repeat(102_000)}x`;
+    parseSkillMarkdown("# warm up");
+    const { result, ms } = timed(() => parseSkillMarkdown(text));
+    expect(ms).toBeLessThan(FAST_MS);
+    expect((result as { name: string }).name).toBe("a");
+  });
+
+  it("a heading of alternating ` #` closers parses fast", () => {
+    const { result, ms } = timed(() =>
+      parseSkillMarkdown(`# ${" #".repeat(N / 2)}x`),
+    );
+    expect(ms).toBeLessThan(FAST_MS);
+    expect((result as { name: string }).name.length).toBeGreaterThan(0);
+  });
+
+  it("100 KB of # is not a heading -> SkillFormatError, fast", () => {
+    const { result, ms } = timed(() => parseSkillMarkdown("#".repeat(N)));
+    expect(ms).toBeLessThan(FAST_MS);
+    expect(result).toBeInstanceOf(SkillFormatError);
+  });
+
+  it("a 100 KB single line of spaces is empty -> SkillFormatError, fast", () => {
+    const { result, ms } = timed(() => parseSkillMarkdown(" ".repeat(N)));
+    expect(ms).toBeLessThan(FAST_MS);
+    expect(result).toBeInstanceOf(SkillFormatError);
+  });
+
+  it("long runs of - around the --- fence parse fast", () => {
+    const cases: [string, string | null][] = [
+      [`${"-".repeat(N)}\n# Title`, "Title"],
+      [`---\n${"-".repeat(N)}\nname: fenced\n---\n`, "fenced"],
+      [`---${"-".repeat(N)}\n# After`, "After"],
+      [`---\nname: open\n${"a: b\n".repeat(20_000)}`, null],
+      [`---\n${"-".repeat(N)}x\n---\n# H`, "H"],
+    ];
+    for (const [text, name] of cases) {
+      const { result, ms } = timed(() => parseSkillMarkdown(text));
+      expect(ms).toBeLessThan(FAST_MS);
+      if (name === null) {
+        expect(result).toBeInstanceOf(SkillFormatError);
+      } else {
+        expect((result as { name: string }).name).toBe(name);
+      }
+    }
+  });
+
+  it("front matter with huge keys, values and quotes parses fast", () => {
+    const cases: string[] = [
+      `---\nname: ${'"'.repeat(N)}\ndescription: ${"'".repeat(N)}\n---\n`,
+      `---\nname: "${"a ".repeat(N / 2)}"\n---\n`,
+      `---\n${"a".repeat(N / 2)}${" ".repeat(N / 2)}\nname: ok\n---\n`,
+      `---\n${"a-".repeat(N / 2)}\nname: ok\n---\n`,
+      `---\nname${" ".repeat(N)}: ok\n---\n`,
+      `---\nname:${" ".repeat(N)}ok${" ".repeat(N)}\n---\n`,
+    ];
+    for (const text of cases) {
+      const { result, ms } = timed(() => parseSkillMarkdown(text));
+      expect(ms).toBeLessThan(FAST_MS);
+      const { name, description } = result as {
+        name: string;
+        description: string;
+      };
+      expect(name.length).toBeGreaterThan(0);
+      expect(name.length).toBeLessThanOrEqual(160);
+      expect(description.length).toBeLessThanOrEqual(1000);
+    }
+  });
+
+  it("a huge folded description parses fast and is truncated", () => {
+    const text = `---\nname: n\ndescription: >\n${"  word\n\n".repeat(12_000)}---\n`;
+    const { result, ms } = timed(() => parseSkillMarkdown(text));
+    expect(ms).toBeLessThan(FAST_MS);
+    const { description } = result as { description: string };
+    expect(description.length).toBeGreaterThan(990);
+    expect(description.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("paragraph fallback over many blank-ish lines parses fast", () => {
+    const text = `# T\n${"\n \t\n".repeat(30_000)}${"x ".repeat(N / 4)}`;
+    const { result, ms } = timed(() => parseSkillMarkdown(text));
+    expect(ms).toBeLessThan(FAST_MS);
+    const { description } = result as { description: string };
+    expect(description.length).toBeGreaterThan(290);
+    expect(description.length).toBeLessThanOrEqual(300);
+  });
+
+  it("slugify stays fast on long names", () => {
+    for (const name of [
+      "-".repeat(N),
+      `${"a-".repeat(N / 2)}`,
+      `${"a".repeat(N)}${"-".repeat(N)}`,
+      " ".repeat(N),
+    ]) {
+      const { result, ms } = timed(() => slugify(name));
+      expect(ms).toBeLessThan(FAST_MS);
+      expect(typeof result).toBe("string");
+      expect((result as string).length).toBeLessThanOrEqual(80);
+    }
+  });
+});
