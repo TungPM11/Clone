@@ -69,7 +69,7 @@ const ACK: ChatTurn = {
  * apart), so a small model imitating them answers a follow-up with "I changed
  * it" and no file block; the reminder right before its reply prevents that.
  */
-export const EDIT_REMINDER = `(Reply with one short sentence, then every file you change as a complete fenced code block whose first line is "// file: <path>". A change is only applied when you write the whole file.)`;
+export const EDIT_REMINDER = `(Reply with one short sentence. Write files only if you change something: then write every file you change as a complete fenced code block whose first line is "// file: <path>". A change is only applied when you write the whole file. If the user only asks a question, just answer it.)`;
 
 function renderFile(file: ProjectFile): string {
   return `${FENCE}\n// file: ${file.path}\n${file.content}${file.content.endsWith("\n") ? "" : "\n"}${FENCE}`;

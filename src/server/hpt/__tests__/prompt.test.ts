@@ -173,6 +173,8 @@ ${EDIT_REMINDER}`,
     expect(last?.content.startsWith("change the heading")).toBe(true);
     expect(last?.content).toContain(EDIT_REMINDER);
     expect(EDIT_REMINDER).toContain("// file:");
+    // A pure question must not make the model rewrite files.
+    expect(EDIT_REMINDER).toMatch(/only if you change something/i);
     expect(nonSystemChars(turns)).toBeLessThanOrEqual(DEFAULT_CONTEXT_CHARS);
   });
   it("uses the budget it is given: with a tiny budget file contents are omitted, every path is listed and the user message is kept", () => {
