@@ -186,7 +186,7 @@ describe("streamModel", () => {
     const err = await collect(
       streamModel(turns, {
         config: { baseUrl: "http://localhost:11434/v1", model: "m" },
-        connectTimeoutMs: 1,
+        connectTimeoutMs: 5000,
       }),
     ).catch((e) => e);
     expect(err.status).toBe(503);
@@ -219,7 +219,7 @@ describe("streamModel", () => {
         }),
       ).catch((e) => e);
       expect(err.status).toBe(503);
-      expect(err.message).toMatch(/respond/i);
+      expect(err.message).toMatch(/did not start answering within 0.1 s/i);
     } finally {
       srv.closeAllConnections();
       await new Promise((r) => srv.close(r));
@@ -334,5 +334,38 @@ describe("streamModel idle timeout", () => {
     expect(getModelIdleTimeoutMs(env({ MODEL_IDLE_TIMEOUT_MS: "0" }))).toBe(
       180_000,
     );
+  });
+});
+
+describe("streamModel response headers wait", () => {
+  // Ollama sends no response headers until the model is loaded; a cold load
+  // of a 7B model took 134 s on the reference laptop.
+  it("waits for headers as long as the idle timeout, not a fixed 30 s", async () => {
+    const http = await import("node:http");
+    const srv = http.createServer((_req, res) => {
+      setTimeout(() => {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(
+          `data: ${JSON.stringify({ choices: [{ delta: { content: "late" } }] })}\n\ndata: [DONE]\n\n`,
+        );
+      }, 300);
+    });
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    const port = (srv.address() as import("node:net").AddressInfo).port;
+    try {
+      const config = { baseUrl: `http://127.0.0.1:${port}/v1`, model: "m" };
+      expect(
+        await collect(streamModel(turns, { config, idleTimeoutMs: 2000 })),
+      ).toEqual(["late"]);
+      const err = await collect(
+        streamModel(turns, { config, idleTimeoutMs: 100 }),
+      ).catch((e) => e);
+      expect(err.status).toBe(503);
+      expect(err.message).toMatch(/0\.1 s/);
+      expect(err.message).toMatch(/MODEL_IDLE_TIMEOUT_MS/);
+    } finally {
+      srv.closeAllConnections();
+      await new Promise((r) => srv.close(r));
+    }
   });
 });

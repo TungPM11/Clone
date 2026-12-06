@@ -5,14 +5,14 @@ import { HttpError } from "@/server/http/errors";
 
 export const DEFAULT_MODEL_BASE_URL = "http://localhost:11434/v1";
 export const DEFAULT_MODEL_NAME = "qwen2.5-coder:7b";
-/** Max time to wait for response headers (connection phase). */
+/** Max time for `checkModel` (GET /models), which answers fast even when cold. */
 export const DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
 /**
- * Max time without a content delta once the response headers arrived
- * (`MODEL_IDLE_TIMEOUT_MS`). It covers the wait for the first token too, which
- * on a cold Ollama load (model read from disk into RAM/VRAM) can take a minute
- * or more, hence the generous default. Time the caller spends between deltas
- * does not count.
+ * `MODEL_IDLE_TIMEOUT_MS`: max time the model may stay silent. It bounds the
+ * wait for the response headers (Ollama sends none until the model is loaded:
+ * a cold load of a 7B model took 134 s on a 4 GB GPU laptop) and then the gap
+ * between content deltas (including the first token). Time the caller spends
+ * between deltas does not count. A refused connection fails at once anyway.
  */
 export const DEFAULT_IDLE_TIMEOUT_MS = 180_000;
 
@@ -30,7 +30,7 @@ export type ChatTurn = {
 export interface StreamModelOptions {
   signal?: AbortSignal;
   config?: ModelConfig;
-  /** Milliseconds to wait for response headers. Default 30 000. */
+  /** Milliseconds to wait for response headers. Default: the idle timeout. */
   connectTimeoutMs?: number;
   /** Milliseconds without a content delta after the headers. Default: env or 180 000. */
   idleTimeoutMs?: number;
@@ -137,12 +137,14 @@ async function openStream(
     if (signal?.aborted) {
       return null;
     }
-    throw unavailable(
-      config,
-      timedOut
-        ? "it did not respond in time"
-        : (causeMessage(error) ?? "connection failed"),
-    );
+    if (timedOut) {
+      throw new HttpError(
+        503,
+        `The model at ${config.baseUrl} did not start answering within ${connectTimeoutMs / 1000} s. Loading a model can take minutes on slow hardware: try again (it stays loaded for a while), use a smaller model (MODEL_NAME) or raise MODEL_IDLE_TIMEOUT_MS.`,
+        API_ERROR_CODES.modelUnavailable,
+      );
+    }
+    throw unavailable(config, causeMessage(error) ?? "connection failed");
   } finally {
     clearTimeout(timer);
   }
@@ -273,7 +275,7 @@ export async function* streamModel(
       config,
       controller,
       signal,
-      opts.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS,
+      opts.connectTimeoutMs ?? idle.ms,
     );
     if (!res?.body) {
       return;
