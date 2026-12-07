@@ -29,6 +29,7 @@ describe("prompt body schemas", () => {
       "sendMessageBodySchema",
       "updateChatBodySchema",
       "updateFilesBodySchema",
+      "visualEditBodySchema",
     ]);
   });
 });

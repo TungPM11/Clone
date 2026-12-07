@@ -36,6 +36,8 @@ interface PromptComposerProps {
   composer: PromptComposerState;
   onSubmit: (prompt: SentPrompt) => Promise<boolean>;
   isBusy: boolean;
+  /** Sending is not allowed for now (unsaved visual edits). */
+  isLocked?: boolean;
   onStop?: () => void;
   isStopping?: boolean;
   placeholder: string;
@@ -66,6 +68,7 @@ export function PromptComposer({
   composer,
   onSubmit,
   isBusy,
+  isLocked = false,
   onStop,
   isStopping = false,
   placeholder,
@@ -91,7 +94,7 @@ export function PromptComposer({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isBusy || !canSend) {
+    if (isBusy || isLocked || !canSend) {
       return;
     }
 
@@ -186,7 +189,7 @@ export function PromptComposer({
             </Tooltip>
           ) : (
             <PromptInputSubmit
-              disabled={!canSend || isBusy}
+              disabled={!canSend || isBusy || isLocked}
               status={isBusy || composer.isProcessing ? "submitted" : "ready"}
             />
           )}

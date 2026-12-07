@@ -10,9 +10,10 @@ import {
   Tablet01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
-import { useRef, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import useSWR from "swr";
 import { WebPreviewNavigationButton } from "@/components/ai-elements/web-preview";
+import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -21,6 +22,9 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
+import { ConfirmDialog } from "@/features/visual-edit/components/confirm-dialog";
+import { EditPanel } from "@/features/visual-edit/components/edit-panel";
+import type { VisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { useWindowEvent } from "@/hooks/use-window-event";
 import { requestJson } from "@/lib/http-client";
 import { cn } from "@/lib/utils";
@@ -65,6 +69,8 @@ interface PreviewPanelProps {
   target: PreviewTarget | null;
   revision: number;
   isGenerating: boolean;
+  iframeRef: RefObject<HTMLIFrameElement | null>;
+  edit: VisualEdit;
 }
 
 function PreviewUnavailable() {
@@ -103,6 +109,8 @@ function usePreviewTarget(
   chatId: string,
   initialTarget: PreviewTarget | null,
   revision: number,
+  /** Unsaved edits: a new build must not reload the page under them. */
+  frozen: boolean,
 ) {
   const [reloadKey, setReloadKey] = useState(0);
   // A number, not `(latest) => ...`: SWR evaluates a function interval only
@@ -127,14 +135,15 @@ function usePreviewTarget(
 
   const [target, setTarget] = useState(initialTarget);
   if (
-    buildVersion(latest) !== buildVersion(target) ||
-    latest?.origin !== target?.origin
+    !frozen &&
+    (buildVersion(latest) !== buildVersion(target) ||
+      latest?.origin !== target?.origin)
   ) {
     setTarget(latest);
   }
 
   const [wasBuilding, setWasBuilding] = useState(building);
-  if (building !== wasBuilding) {
+  if (!frozen && building !== wasBuilding) {
     setWasBuilding(building);
     if (!building) {
       // Adopt the fresh URL too: after a failed rebuild the version is
@@ -156,7 +165,13 @@ function usePreviewTarget(
     setReloadKey((key) => key + 1);
   };
 
-  return { target, reloadKey, refresh, failedLog: failedRebuildLog(data) };
+  return {
+    target,
+    reloadKey,
+    refresh,
+    building,
+    failedLog: failedRebuildLog(data),
+  };
 }
 
 /** Shown when a rebuild failed and the preview still shows the old version. */
@@ -196,14 +211,27 @@ export function PreviewPanel({
   target: initialTarget,
   revision,
   isGenerating,
+  iframeRef,
+  edit,
 }: PreviewPanelProps) {
-  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [isLeaving, setIsLeaving] = useState(false);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const { target, reloadKey, refresh, failedLog } = usePreviewTarget(
+  const { target, reloadKey, refresh, building, failedLog } = usePreviewTarget(
     chatId,
     initialTarget,
     revision,
+    edit.isDirty,
   );
+  const cannotEdit = !target || isGenerating || building || failedLog !== null;
+  const toggleEdit = () => {
+    if (!edit.isOn) {
+      edit.open();
+    } else if (edit.isDirty) {
+      setIsLeaving(true);
+    } else {
+      edit.close();
+    }
+  };
   const [isLoading, setIsLoading] = useState(true);
   const [device, setDevice] = useState<Device>("desktop");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -241,6 +269,7 @@ export function PreviewPanel({
   const handleLoad = () => {
     clearTimeout(settleTimerRef.current);
     settleTimerRef.current = setTimeout(() => setIsLoading(false), SETTLE_MS);
+    edit.connect();
   };
 
   const reload = () => {
@@ -305,45 +334,71 @@ export function PreviewPanel({
             strokeWidth={2}
           />
         </WebPreviewNavigationButton>
+        <Button
+          size="sm"
+          variant={edit.isOn ? "default" : "ghost"}
+          className="max-md:hidden"
+          aria-pressed={edit.isOn}
+          title="Annotate and Design"
+          disabled={!edit.isOn && cannotEdit}
+          onClick={toggleEdit}
+        >
+          Edit
+        </Button>
       </div>
 
       {target && failedLog !== null && <FailedBuildBanner log={failedLog} />}
 
-      <div className="relative flex min-h-0 flex-1 justify-center overflow-auto bg-dot-grid bg-muted/30">
-        {target ? (
-          <>
-            <div
-              className={cn(
-                "h-full w-full bg-white transition-[max-width] duration-300",
-                width &&
-                  "my-3 h-[calc(100%-1.5rem)] rounded-lg shadow-sm ring-1 ring-foreground/10",
-              )}
-              style={width ? { maxWidth: width } : undefined}
-            >
-              <iframe
-                key={reloadKey}
-                ref={iframeRef}
-                src={target.url}
-                title="App preview"
-                className={cn("size-full", width && "rounded-lg")}
-                sandbox={IFRAME_SANDBOX}
-                allow="clipboard-read; clipboard-write; fullscreen"
-                onLoad={handleLoad}
-              />
-            </div>
-            {isLoading && (
-              <div className="fade-in absolute inset-0 flex animate-in items-center justify-center bg-background/80 backdrop-blur-sm">
-                <div className="flex items-center gap-2 text-muted-foreground text-xs">
-                  <Spinner className="size-3.5" />
-                  {isGenerating ? "Generating your app…" : "Building preview…"}
-                </div>
+      <div className="flex min-h-0 flex-1">
+        <div className="relative flex min-h-0 flex-1 justify-center overflow-auto bg-dot-grid bg-muted/30">
+          {target ? (
+            <>
+              <div
+                className={cn(
+                  "h-full w-full bg-white transition-[max-width] duration-300",
+                  width &&
+                    "my-3 h-[calc(100%-1.5rem)] rounded-lg shadow-sm ring-1 ring-foreground/10",
+                )}
+                style={width ? { maxWidth: width } : undefined}
+              >
+                <iframe
+                  key={reloadKey}
+                  ref={iframeRef}
+                  src={target.url}
+                  title="App preview"
+                  className={cn("size-full", width && "rounded-lg")}
+                  sandbox={IFRAME_SANDBOX}
+                  allow="clipboard-read; clipboard-write; fullscreen"
+                  onLoad={handleLoad}
+                />
               </div>
-            )}
-          </>
-        ) : (
-          <PreviewUnavailable />
-        )}
+              {isLoading && (
+                <div className="fade-in absolute inset-0 flex animate-in items-center justify-center bg-background/80 backdrop-blur-sm">
+                  <div className="flex items-center gap-2 text-muted-foreground text-xs">
+                    <Spinner className="size-3.5" />
+                    {isGenerating
+                      ? "Generating your app…"
+                      : "Building preview…"}
+                  </div>
+                </div>
+              )}
+            </>
+          ) : (
+            <PreviewUnavailable />
+          )}
+        </div>
+        {edit.isOn && <EditPanel edit={edit} onReload={reload} />}
       </div>
+
+      <ConfirmDialog
+        open={isLeaving}
+        onClose={() => setIsLeaving(false)}
+        title="Discard unsaved edits?"
+        description="Leaving edit mode throws away the changes you have not saved."
+        cancel="Keep editing"
+        confirm="Discard"
+        onConfirm={edit.close}
+      />
     </div>
   );
 }

@@ -1,0 +1,208 @@
+"use client";
+
+import { useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+import type { VisualEdit } from "../hooks/use-visual-edit";
+import { ConfirmDialog } from "./confirm-dialog";
+import { LayersTree } from "./layers-tree";
+import { StyleSections } from "./style-sections";
+import { ThemeList } from "./theme-list";
+
+const TABS = ["Edit", "Theme", "Layers"] as const;
+
+function ContentField({ edit }: { edit: VisualEdit }) {
+  const id = useId();
+  const element = edit.selected;
+  if (!element || element.text === null) {
+    return null;
+  }
+  const original = element.text;
+  const pending = edit.changes.findLast(
+    (change) =>
+      change.kind === "text" &&
+      change.loc === element.loc &&
+      change.original === original,
+  );
+  const value = pending?.kind === "text" ? pending.value : original;
+  const editable = edit.capabilities?.text ?? false;
+  return (
+    <div className="flex flex-col gap-1 border-b px-3 py-3">
+      <label
+        htmlFor={id}
+        className="font-medium text-muted-foreground text-xs uppercase"
+      >
+        Content
+      </label>
+      <Textarea
+        id={id}
+        key={`${element.loc}:${element.index}:${value}`}
+        defaultValue={value}
+        maxLength={2000}
+        disabled={!editable}
+        onBlur={(event) => {
+          const next = event.currentTarget.value;
+          if (next !== value) {
+            edit.add({
+              kind: "text",
+              loc: element.loc,
+              value: next,
+              original,
+            });
+          }
+        }}
+      />
+      {edit.capabilities && !editable && (
+        <p className="text-muted-foreground text-xs">
+          This text is built by the code. Ask for the change in the chat.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function EditTab({ edit }: { edit: VisualEdit }) {
+  const element = edit.selected;
+  if (!element) {
+    return (
+      <p className="p-3 text-muted-foreground text-xs">
+        Click an element in the preview to select it.
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="border-b px-3 py-2 text-xs">
+        <span className="font-mono">{element.tag}</span>
+        {element.count > 1 && (
+          <span className="text-muted-foreground">
+            {" "}
+            · Style changes apply to {element.count} elements
+          </span>
+        )}
+        {(edit.capabilities?.locked.length ?? 0) > 0 && (
+          <span className="block text-muted-foreground">
+            Greyed fields are set by the code. Ask for them in the chat.
+          </span>
+        )}
+      </p>
+      <ContentField edit={edit} />
+      <StyleSections edit={edit} />
+    </>
+  );
+}
+
+function Actions({ edit }: { edit: VisualEdit }) {
+  const element = edit.selected;
+  return (
+    <div className="flex shrink-0 flex-wrap items-center gap-1 border-t p-2">
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={edit.undo}
+        disabled={!edit.canUndo}
+      >
+        Undo
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={edit.redo}
+        disabled={!edit.canRedo}
+      >
+        Redo
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={!(element && edit.capabilities?.deletable)}
+        onClick={() =>
+          element && edit.add({ kind: "delete", loc: element.loc })
+        }
+      >
+        Delete
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
+        onClick={edit.reset}
+        disabled={!edit.isDirty}
+      >
+        Reset
+      </Button>
+      <Button
+        size="sm"
+        className="ml-auto"
+        onClick={edit.save}
+        disabled={!edit.isDirty || edit.isSaving}
+      >
+        {edit.isSaving && <Spinner className="size-3.5" />}
+        Save
+      </Button>
+    </div>
+  );
+}
+
+export function EditPanel({
+  edit,
+  onReload,
+}: {
+  edit: VisualEdit;
+  onReload: () => void;
+}) {
+  const [tab, setTab] = useState<(typeof TABS)[number]>("Edit");
+  return (
+    <aside
+      aria-label="Visual editor"
+      className="flex w-72 shrink-0 flex-col border-l bg-background"
+    >
+      <div
+        role="tablist"
+        aria-label="Editor"
+        className="flex shrink-0 border-b"
+      >
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tab === name}
+            onClick={() => setTab(name)}
+            className={cn(
+              "flex-1 border-transparent border-b-2 py-2 text-muted-foreground text-xs",
+              tab === name && "border-primary font-medium text-foreground",
+            )}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto">
+        {tab === "Edit" && <EditTab edit={edit} />}
+        {tab === "Theme" && <ThemeList edit={edit} />}
+        {tab === "Layers" && (
+          <LayersTree
+            nodes={edit.layers}
+            selected={edit.selected}
+            onSelect={edit.select}
+          />
+        )}
+      </div>
+
+      <Actions edit={edit} />
+
+      <ConfirmDialog
+        open={edit.staleFiles !== null}
+        onClose={edit.dismissStale}
+        title="The code changed"
+        description={`${edit.staleFiles?.join(", ")} changed since this preview was built, so nothing was saved. Reloading drops your edits to those files and keeps the rest.`}
+        cancel="Cancel"
+        confirm="Reload preview"
+        onConfirm={onReload}
+      />
+    </aside>
+  );
+}

@@ -1,8 +1,9 @@
 "use client";
 
 import type { Chat, Message } from "@v0-sdk/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ResizableLayout } from "@/components/layout/resizable-layout";
+import { useVisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { cn } from "@/lib/utils";
 import { useChatSession } from "../hooks/use-chat-session";
 import { usePromptComposer } from "../hooks/use-prompt-composer";
@@ -98,6 +99,13 @@ export function ChatWorkspace({
     setHasOpenedCode(true);
   }
   const bumpRevision = () => setRevision((current) => current + 1);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const edit = useVisualEdit({
+    chatId: chat.id,
+    revision,
+    iframeRef,
+    onSaved: bumpRevision,
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -127,7 +135,12 @@ export function ChatWorkspace({
                 isBusy={session.isBusy}
                 onStop={() => session.stop()}
                 isStopping={session.isStopping}
-                placeholder="Ask HPT for changes…"
+                placeholder={
+                  edit.isDirty
+                    ? "Save or reset your visual edits first"
+                    : "Ask HPT for changes…"
+                }
+                isLocked={edit.isDirty}
                 className="mx-auto w-full max-w-3xl"
               />
             </div>
@@ -155,6 +168,8 @@ export function ChatWorkspace({
                 target={previewTarget}
                 revision={revision}
                 isGenerating={session.isBusy}
+                iframeRef={iframeRef}
+                edit={edit}
               />
             </div>
             {hasOpenedCode && (
@@ -167,7 +182,7 @@ export function ChatWorkspace({
                 <CodePanel
                   chatId={chat.id}
                   revision={revision}
-                  isBusy={session.isBusy}
+                  isBusy={session.isBusy || edit.isDirty}
                   onSaved={bumpRevision}
                 />
               </div>
