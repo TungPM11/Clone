@@ -111,6 +111,10 @@ flowchart LR
 
 The `/plugins` page mirrors the v0 Plugins page on a backend of HPT's own: a catalog snapshot (Vercel Connect, Marketplace, MCP, Skills, Connectors), connections with credentials encrypted at rest, environment variables, and skills. **Only skills affect generation today** (a short excerpt within the `SKILLS_CHARS` budget); connections and variables are stored for upcoming features. Saved credentials are encrypted with a key derived from `AUTH_SECRET`: keep it, or re-enter them. Details, limits and security notes: [docs/plugins.md](docs/plugins.md). New Windows machine, in Vietnamese: [docs/SETUP.vi.md](docs/SETUP.vi.md).
 
+**Upgrading an existing install:** after pulling, run `npx -y pnpm@10.34.9 db:migrate` (the Plugins page needs the new tables).
+
+**Isolated production build:** `next build` writes to `NEXT_DIST_DIR` when it is set (default `.next`), so `NEXT_DIST_DIR=.next-build node node_modules/next/dist/bin/next build` can run next to `pnpm dev` without touching its folder (see [docs/plugins.md](docs/plugins.md#known-limits) for the clean-up).
+
 ## Limits
 
 - Generated apps are a single-page React + TypeScript app styled with Tailwind; imports are limited to `react`, `react-dom`, `lucide-react` and `clsx`, with no `npm install` and no network access at build or run time (no external images or APIs).

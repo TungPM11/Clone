@@ -30,6 +30,19 @@ Scope to design:
 - Encrypted secrets (`src/server/plugins/secrets.ts`); per-user tables for connections, environment variables and skills (Task 5 onwards); the Plugins page.
 - Skills are added to the prompt under their own small budget (Task 9).
 
+## Obligations carried over from sub-project 1 (final review, 2026-12-07)
+
+For sub-project 2 (browser-direct services):
+
+- Environment variable values have an `unreadable` state (`status: "set" | "unreadable"` in the env API; a value encrypted under an older `AUTH_SECRET` no longer decrypts). Every consumer must handle it (skip the value and tell the user to replace it), never crash or inject garbage. Connections have the same state (`status: "connected" | "unreadable"`).
+- `serviceKeyOf` (lower-case, keep `[a-z0-9]` only) degrades for non-Latin names (a name with no Latin letters or digits gives an empty or colliding key); do not rely on it alone to match services across sections.
+- Skills, connections and environment variables are per user (every query is scoped by the signed-in user id): a generated site belongs to a chat, so resolve the chat owner and use only that user's rows.
+
+For sub-project 3 (model tool use through MCP):
+
+- Any fetch of a stored MCP URL or `baseUrl` must resolve DNS and re-check the resolved address against a complete private-range list, and refuse redirects to private hosts. The check done at save time is syntactic only.
+- `isPrivateHost` (and `httpsUrlProblem`) lives in `src/lib/plugins/rules.ts`, shared by the server and the client; extend it there, never fork a copy.
+
 ## How to start
 
 After sub-project 1 has a working `/plugins` page (Task 12 or later), open a session in the project folder and ask Claude to run the brainstorming skill for sub-project 2 using this file, then write its design, builder-check it, get it approved, and plan it; do sub-project 3 afterwards. Do not implement either before its design is approved.

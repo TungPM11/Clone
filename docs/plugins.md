@@ -1,5 +1,8 @@
 # Plugins
 
+> **Upgrading:** after pulling this feature, run
+> `npx -y pnpm@10.34.9 db:migrate` (the Plugins page needs the new tables).
+
 The **Plugins** page (`/plugins`, "Plugins" in the main navigation, signed-in
 users only) lets you keep a catalog of services, credentials, environment
 variables and skills for your account. It looks like the Plugins page of v0, but
@@ -40,7 +43,8 @@ The catalog is a committed snapshot, not a live feed.
   `@import` or `javascript:`; `<style>` with media rules is kept so light and
   dark variants work. The cap is 128 000 characters per logo. `/plugin-logos/*`
   is served with `X-Content-Type-Options: nosniff` and
-  `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`.
+  `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`
+  and cached for a day (`stale-while-revalidate` a week).
   An entry without a usable logo (11 of 1 387 non-skill entries, mostly
   PNG-only sources) shows a letter avatar; skills show a book icon. Logos load
   lazily: the first page load requests only the logos near the top (17 in the
@@ -72,34 +76,49 @@ values) are encrypted with AES-256-GCM, a random IV per record and a key derived
 with HKDF-SHA256 from `AUTH_SECRET`; the stored format is versioned (`v1.`).
 
 **`AUTH_SECRET` matters.** If you change or lose it, saved credentials can no
-longer be decrypted. The page does not fail: those rows show `unreadable`, and
-you re-enter the credential (`Manage` > replace, or add the variable again). In
-development, a published default secret is used when `AUTH_SECRET` is unset; any
+longer be decrypted. The page does not fail: the API reports such rows with
+`status: "unreadable"` (connections, connector tokens and environment
+variables alike). Connections show `Re-enter credential` (connectors `Re-enter token`; an `Unreadable`
+badge in `Manage`), variables show `Unreadable, replace it`; replacing the
+value (`Manage` > replace, or `Replace` on the variable) fixes the row. In
+development, a published default secret is used when `AUTH_SECRET` is unset (or only whitespace); any
 other environment without `AUTH_SECRET` refuses to encrypt. Set a real secret
 before saving real credentials, and keep it.
 
 ## Security notes
 
-- **Secrets are write-only.** No API returns a saved secret; responses carry only
-  a `hasSecret` flag. They are never logged and never placed in
-  URLs or error messages.
+- **Secrets are write-only.** No API returns a saved secret, a mask derived from
+  it or anything else computed from it: connections carry only
+  `status: "connected" | "unreadable"`, variables `status: "set" | "unreadable"`
+  and a constant `********`. Secrets are never logged and never placed in URLs
+  or error messages. The per-user lists are sent with
+  `Cache-Control: private, no-store`.
 - **Outbound requests** are limited to: `https://api.github.com/user` and
   `https://api.figma.com/v1/me` (connector token checks), and
   `https://raw.githubusercontent.com/...` (fetching a catalog skill's
   `SKILL.md`). All have a 10 second timeout and a size cap. No URL typed by a user
   is ever fetched.
-- **Custom MCP URLs** must be `https://` and may not point at a private or local
-  host (localhost, private and link-local ranges, `.local`/`.internal` names).
-  Today the URL is only stored; a future MCP client must also resolve DNS and
-  re-check the resolved address before connecting.
-- **ZIP import** reads `SKILL.md` only (no extraction to disk), at most one skill
-  per ZIP; absolute paths, `..` segments and symlinks are ignored; size limits are
-  below.
+- **Custom MCP URLs and integration base URLs** must be public https addresses:
+  `https://`, no credentials or fragment, and not a private or local host
+  (`localhost`, `*.localhost`, `*.local`, `*.internal`, single-label names,
+  private, loopback, link-local, CGNAT, benchmarking, multicast and reserved IPv4
+  ranges, and the matching IPv6 ranges including IPv4-mapped, IPv4-compatible and
+  NAT64 forms; trailing dots are ignored). The rule lives in
+  `src/lib/plugins/rules.ts` and is shared by the server and the browser
+  pre-check. It is a syntactic check: today the URL is only stored; a future
+  client must resolve DNS, re-check the resolved address and refuse redirects to
+  private hosts before connecting.
+- **ZIP import** reads `SKILL.md` only, in memory (nothing is extracted to disk),
+  at most one skill per ZIP; entries with absolute paths, drive letters,
+  backslashes or `..` segments are ignored. Symlinks are not detected (the ZIP
+  library does not expose file attributes), which is harmless: nothing is ever
+  written to disk, and a symlink entry named `SKILL.md` would only be read as
+  markdown text (its link target). Size limits are below.
 - **Rate limit.** Plugin writes are limited to 60 per user per minute. The
   counter is in memory, per server process: it resets on restart and is not shared
   between processes. It guards against runaway clients, it is not a quota.
-- Quotas (skills, variables, custom MCP) are checked before insert, so two
-  simultaneous requests can exceed them by one.
+- Quotas (skills, variables, custom MCP) are checked before insert, so
+  simultaneous requests can exceed them by a few.
 
 ## Limits
 
@@ -144,7 +163,16 @@ effect of skills is modest today.
 - **Prices and plans are not modeled.** Figma shows `Connect` (v0 showed
   `Upgrade to Connect` for an account without the plan).
 - **File tracing.** `next.config.ts` sets `outputFileTracingIncludes` for
-  `/api/plugins/catalog` and `/plugins` so the catalog JSON (read through a
-  computed path) is shipped in standalone or serverless builds. This has a
-  config test but was **not verified in a production build**; check it with
-  `pnpm build` before deploying.
+  `/api/plugins/**` and `/plugins` so the catalog JSON (read through a
+  computed path) is shipped in standalone or serverless builds. Verified in a
+  production build on 2026-12-07: the traces of the catalog, connections,
+  connectors and skill-catalog routes and of the `/plugins` page list
+  `src/data/plugins/*.json`.
+- **Isolated builds.** `next build` writes to `NEXT_DIST_DIR` when set
+  (default `.next`), so a production build can run next to `next dev`
+  without touching its folder: `NEXT_DIST_DIR=.next-build node
+  node_modules/next/dist/bin/next build` (PowerShell:
+  `$env:NEXT_DIST_DIR=".next-build"` first). Next then adds
+  `.next-build/...` entries to `tsconfig.json` and points `next-env.d.ts` at
+  them: revert both afterwards (`git checkout tsconfig.json`; restore
+  `next-env.d.ts` to `.next/dev/types/...` or restart `next dev`) and delete `.next-build`.

@@ -156,6 +156,8 @@ Các biến khác trong `.env.example` (`MODEL_BASE_URL`, `MODEL_NAME`, `MODEL_C
 npx -y pnpm@10.34.9 db:migrate
 ```
 
+> **Cập nhật một bản cài đặt có sẵn:** mỗi lần kéo (pull) code mới về, chạy lại `npx -y pnpm@10.34.9 db:migrate` (trang Plugins cần các bảng mới). Nếu thiếu bước này, trang Plugins báo lỗi khi tải dữ liệu.
+
 **4.4. Dựng ảnh Docker cho môi trường build** (một lần, cần mạng, vài phút):
 
 ```powershell
@@ -219,7 +221,7 @@ Mỗi lần `git commit`, công cụ Husky tự chạy Biome để định dạn
 
 **Tạo trang rất chậm hoặc 503 "did not start answering within 180 s".** Mô hình đang nạp vào bộ nhớ (lần đầu có thể quá 2 phút) hoặc máy chậm. Thử lại, dùng mô hình 3b, hoặc tăng `MODEL_IDLE_TIMEOUT_MS` trong `.env.local`. Bạn có thể rời trang chat: câu trả lời vẫn tiếp tục và trang tự nối lại khi bạn quay về. Chi tiết trong `docs/local-model-setup.md`.
 
-**Đổi `AUTH_SECRET`, các thông tin đăng nhập hiện `unreadable`.** Khóa mã hóa suy ra từ `AUTH_SECRET`, nên khi đổi (hoặc mất) khóa, dữ liệu đã lưu không giải mã được. Đây là hành vi đúng, không phải lỗi: vào Plugins, bấm Manage, nhập lại thông tin (hoặc thêm lại biến môi trường). Đặt lại khóa cũ nếu bạn còn giữ.
+**Đổi `AUTH_SECRET`, các thông tin đăng nhập hiện `unreadable`.** Khóa mã hóa suy ra từ `AUTH_SECRET`, nên khi đổi (hoặc mất) khóa, dữ liệu đã lưu không giải mã được. Đây là hành vi đúng, không phải lỗi: vào Plugins, bấm Manage (hoặc Re-enter credential / Re-enter token) và nhập lại thông tin; với biến môi trường, dòng bị lỗi hiện nhãn `Unreadable, replace it`, bấm Replace và nhập lại giá trị. Đặt lại khóa cũ nếu bạn còn giữ.
 
 **Cổng đang bận** (`Port 3000 is in use`). Tắt chương trình dev khác đang chạy, hoặc xem ai dùng cổng: `netstat -ano | findstr :3000`. Cổng 5433 bận thì có container Postgres khác; xem `docker ps`.
 
