@@ -47,6 +47,11 @@ export interface EnvVarSummary {
   updatedAt: Date;
 }
 
+/** An env row with its ciphertext: server-side use only, never serialized. */
+export interface EnvVarStatusRow extends EnvVarSummary {
+  valueEncrypted: string;
+}
+
 export interface SkillRow {
   id: string;
   userId: string;
@@ -253,6 +258,26 @@ export async function listEnvVars(userId: string): Promise<EnvVarSummary[]> {
 }
 
 /**
+ * SERVER-ONLY: names with their ciphertext, so the API can tell whether each
+ * value is still readable. Map every row to a PublicEnvVar (`toPublicEnvVar`
+ * in src/server/plugins/env-vars.ts) immediately; never serialize, log or
+ * return these rows.
+ */
+export async function listEnvVarRowsForStatus(
+  userId: string,
+): Promise<EnvVarStatusRow[]> {
+  return getDb()
+    .select({
+      name: env_variables.name,
+      valueEncrypted: env_variables.value_encrypted,
+      updatedAt: env_variables.updated_at,
+    })
+    .from(env_variables)
+    .where(eq(env_variables.user_id, userId))
+    .orderBy(asc(env_variables.name));
+}
+
+/**
  * Returns ciphertext: for server-side use only. The result must never be
  * serialized to clients.
  */
@@ -272,14 +297,19 @@ export async function upsertEnvVar(
   userId: string,
   name: string,
   valueEncrypted: string,
-): Promise<void> {
-  await getDb()
+): Promise<{ updatedAt: Date }> {
+  const [row] = await getDb()
     .insert(env_variables)
     .values({ user_id: userId, name, value_encrypted: valueEncrypted })
     .onConflictDoUpdate({
       target: [env_variables.user_id, env_variables.name],
       set: { value_encrypted: valueEncrypted, updated_at: sql`now()` },
-    });
+    })
+    .returning({ updatedAt: env_variables.updated_at });
+  if (!row) {
+    throw new Error("Failed to save the environment variable");
+  }
+  return row;
 }
 
 export async function deleteEnvVar(

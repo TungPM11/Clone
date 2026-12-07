@@ -15,6 +15,7 @@ function variable(name: string): PublicEnvVar {
     scope: name === "NPM_TOKEN" || name === "NPM_RC" ? "npm" : "general",
     updatedAt: "2026-12-07T00:00:00.000Z",
     masked: "********",
+    status: "set",
   };
 }
 

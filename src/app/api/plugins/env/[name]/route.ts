@@ -2,7 +2,6 @@ import {
   countEnvVars,
   deleteEnvVar,
   getEnvVarEncrypted,
-  listEnvVars,
   upsertEnvVar,
 } from "@/server/db/queries/plugins-store";
 import { HttpError } from "@/server/http/errors";
@@ -56,15 +55,13 @@ export const PUT = handleRoute(
     }
 
     const valueEncrypted = encryptSecret(body.value);
-    await safeWrite(
+    const { updatedAt } = await safeWrite(
       () => upsertEnvVar(userId, name, valueEncrypted),
       "Failed to save the environment variable",
     );
-    const saved = (await listEnvVars(userId)).find((v) => v.name === name);
-    if (!saved) {
-      throw new Error("Failed to save the environment variable");
-    }
-    return Response.json({ variable: toPublicEnvVar(saved) });
+    return Response.json({
+      variable: toPublicEnvVar({ name, updatedAt, valueEncrypted }),
+    });
   },
 );
 

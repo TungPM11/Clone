@@ -79,7 +79,14 @@ beforeEach(async () => {
   resetPluginWriteLimitForTests();
 });
 
+const originalSecret = process.env.AUTH_SECRET;
+
 afterEach(() => {
+  if (originalSecret === undefined) {
+    delete process.env.AUTH_SECRET;
+  } else {
+    process.env.AUTH_SECRET = originalSecret;
+  }
   vi.restoreAllMocks();
 });
 
@@ -105,9 +112,11 @@ describe("environment variables api", () => {
         "masked",
         "name",
         "scope",
+        "status",
         "updatedAt",
       ]);
       expect(v.masked).toBe("********");
+      expect(v.status).toBe("set");
       expect(Number.isNaN(Date.parse(v.updatedAt))).toBe(false);
     }
   });
@@ -121,8 +130,10 @@ describe("environment variables api", () => {
       scope: "general",
       updatedAt: expect.any(String),
       masked: "********",
+      status: "set",
     });
     const row = await rowOf(userA, "API_KEY");
+    expect(variable.updatedAt).toBe(row?.updated_at.toISOString());
     expect(row?.value_encrypted.startsWith("v1.")).toBe(true);
     expect(row?.value_encrypted).not.toContain(VALUE);
   });
@@ -342,5 +353,69 @@ describe("environment variables api", () => {
     expect(text).not.toContain("v1.");
     expect(JSON.stringify(errors.mock.calls)).not.toContain(VALUE);
     expect(JSON.stringify(errors.mock.calls)).not.toContain("v1.");
+  });
+});
+
+describe("unreadable values", () => {
+  it("after changing AUTH_SECRET the list returns 200 with status unreadable", async () => {
+    process.env.AUTH_SECRET = "first-secret-for-env-test";
+    await put("OLD_KEY", { value: VALUE });
+    process.env.AUTH_SECRET = "second-secret-for-env-test";
+    await put("NEW_KEY", { value: VALUE });
+
+    const res = await list();
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain(VALUE);
+    expect(text).not.toContain("DISTINCTIVE");
+    expect(text).not.toContain("v1.");
+    const { variables } = JSON.parse(text);
+    expect(
+      variables.map((v: { name: string; status: string }) => [
+        v.name,
+        v.status,
+      ]),
+    ).toEqual([
+      ["NEW_KEY", "set"],
+      ["OLD_KEY", "unreadable"],
+    ]);
+  });
+
+  it("PUT repairs an unreadable value", async () => {
+    process.env.AUTH_SECRET = "first-secret-for-env-test";
+    await put("OLD_KEY", { value: VALUE });
+    process.env.AUTH_SECRET = "second-secret-for-env-test";
+    expect((await listBody()).variables[0]?.status).toBe("unreadable");
+
+    const res = await put("OLD_KEY", { value: "replacement-value" });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).not.toContain("replacement-value");
+    expect(JSON.parse(text).variable.status).toBe("set");
+    expect((await listBody()).variables[0]?.status).toBe("set");
+  });
+
+  it("a non-SecretUnreadable decrypt failure is not swallowed", async () => {
+    await put("SOME_KEY", { value: VALUE });
+    const errors = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("AUTH_SECRET", "");
+    try {
+      const res = await list();
+      expect(res.status).toBe(500);
+      expect(await res.text()).not.toContain("unreadable");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(errors).toHaveBeenCalled();
+  });
+
+  it("PUT answers from the upsert itself (no re-read of the list)", async () => {
+    const reread = vi.spyOn(store, "listEnvVars");
+    const res = await put("FRESH", { value: "v" });
+    expect(res.status).toBe(200);
+    expect(reread).not.toHaveBeenCalled();
   });
 });

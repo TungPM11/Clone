@@ -49,6 +49,7 @@ export interface PublicEnvVar {
   scope: EnvScope;
   updatedAt: string;
   masked: "********";
+  status: "set" | "unreadable";
 }
 
 export type SkillSource = "custom" | "zip" | "catalog";

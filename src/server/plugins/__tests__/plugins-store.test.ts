@@ -13,6 +13,7 @@ import {
   listConnectionRowsForStatus,
   listConnections,
   listEnabledSkills,
+  listEnvVarRowsForStatus,
   listEnvVars,
   listSkills,
   SkillSlugTakenError,
@@ -141,6 +142,27 @@ describe("env vars", () => {
     expect(Object.keys(list[0] ?? {}).sort()).toEqual(["name", "updatedAt"]);
     expect(JSON.stringify(list)).not.toContain("enc-v1");
     expect(await getEnvVarEncrypted(a, "TOKEN")).toBe("enc-v1");
+  });
+
+  it("upsertEnvVar returns the row's updatedAt", async () => {
+    const saved = await upsertEnvVar(a, "TOKEN", "enc-v1");
+    const [row] = await getDb()
+      .select()
+      .from(env_variables)
+      .where(eq(env_variables.user_id, a));
+    expect(saved).toEqual({ updatedAt: row?.updated_at });
+  });
+
+  it("listEnvVarRowsForStatus is user scoped, ordered by name, with ciphertext", async () => {
+    await upsertEnvVar(a, "B_TOKEN", "enc-b");
+    await upsertEnvVar(a, "A_TOKEN", "enc-a");
+    await upsertEnvVar(b, "C_TOKEN", "enc-c");
+    const rows = await listEnvVarRowsForStatus(a);
+    expect(rows.map((r) => [r.name, r.valueEncrypted])).toEqual([
+      ["A_TOKEN", "enc-a"],
+      ["B_TOKEN", "enc-b"],
+    ]);
+    expect(rows.every((r) => r.updatedAt instanceof Date)).toBe(true);
   });
 
   it("upsert replaces the value and keeps id and created_at", async () => {

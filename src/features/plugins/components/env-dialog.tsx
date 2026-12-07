@@ -1,7 +1,10 @@
 "use client";
 
+import { AlertCircleIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -279,7 +282,21 @@ function EnvVarRow({
     <li className="grid gap-2 py-3" data-env-name={name}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <span className="truncate font-medium font-mono text-xs">{name}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium font-mono text-xs">
+              {name}
+            </span>
+            {variable?.status === "unreadable" && (
+              <Badge variant="destructive" data-env-unreadable="">
+                <HugeiconsIcon
+                  icon={AlertCircleIcon}
+                  strokeWidth={2}
+                  data-icon="inline-start"
+                />
+                Unreadable, replace it
+              </Badge>
+            )}
+          </span>
           <span className="text-muted-foreground text-xs">
             {variable ? (
               <>
