@@ -64,7 +64,7 @@ export function AppHeader() {
             <>
               <SidebarButton
                 action="Expand"
-                className={isCollapsed ? undefined : "md:hidden"}
+                className={isCollapsed ? undefined : "sm:hidden"}
               />
               <ChatSelector />
             </>

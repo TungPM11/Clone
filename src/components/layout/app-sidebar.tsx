@@ -133,7 +133,7 @@ export function AppSidebar({
         }
       }}
       className={cn(
-        "sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-r bg-background max-md:fixed max-md:left-0 max-md:z-50 max-md:shadow-xl",
+        "sticky top-0 flex h-dvh w-64 shrink-0 flex-col border-r bg-background max-sm:fixed max-sm:left-0 max-sm:z-50 max-sm:shadow-xl",
         className,
       )}
     >
@@ -141,8 +141,8 @@ export function AppSidebar({
         <Link href="/" aria-label="HPT home">
           <Logo className="[&>img]:h-8" />
         </Link>
-        <SidebarButton action="Collapse" className="max-md:hidden" />
-        <SidebarButton action="Close" className="md:hidden" />
+        <SidebarButton action="Collapse" className="max-sm:hidden" />
+        <SidebarButton action="Close" className="sm:hidden" />
       </div>
 
       <div className="flex gap-px p-2">

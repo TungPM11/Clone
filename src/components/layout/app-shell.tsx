@@ -11,7 +11,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const toggle = () => {
-    if (window.matchMedia("(min-width: 768px)").matches) {
+    if (window.matchMedia("(min-width: 640px)").matches) {
       setIsCollapsed((collapsed) => !collapsed);
     } else {
       setIsDrawerOpen((open) => !open);
@@ -42,8 +42,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             <AppSidebar
               onNavigate={() => setIsDrawerOpen(false)}
               className={cn(
-                !isDrawerOpen && "max-md:hidden",
-                isCollapsed && "md:hidden",
+                !isDrawerOpen && "max-sm:hidden",
+                isCollapsed && "sm:hidden",
               )}
             />
           </Suspense>
@@ -53,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             type="button"
             aria-label="Close sidebar"
             onClick={() => setIsDrawerOpen(false)}
-            className="fixed inset-0 z-40 bg-black/50 md:hidden"
+            className="fixed inset-0 z-40 bg-black/50 sm:hidden"
           />
         )}
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
