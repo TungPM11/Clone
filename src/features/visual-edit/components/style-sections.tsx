@@ -1,13 +1,12 @@
 "use client";
 
-import { toast } from "sonner";
 import {
   BOX_SIDES,
   type EditProperty,
   ENUM_VALUES,
-  validateValue,
 } from "@/lib/visual-edit/properties";
 import type { VisualEdit } from "../hooks/use-visual-edit";
+import { styleControl } from "../lib/style-control";
 import { ChoiceField, ColorField, TextField } from "./property-fields";
 
 type Field = {
@@ -78,33 +77,10 @@ function StyleField({
   edit: VisualEdit;
   field: Field;
 }) {
-  const element = edit.selected;
-  if (!element) {
+  if (!edit.selected) {
     return null;
   }
-  const pending = edit.changes.findLast(
-    (change) =>
-      change.kind === "style" &&
-      change.loc === element.loc &&
-      change.property === property,
-  );
-  const value =
-    pending?.kind === "style"
-      ? pending.value
-      : (element.styles[property] ?? "");
-  const locked = edit.capabilities?.locked;
-  const props = {
-    label,
-    value,
-    disabled: !locked || locked.includes(property),
-    onCommit: (next: string) => {
-      if (validateValue(property, next) === null) {
-        toast.error(`"${next}" is not a valid ${label.toLowerCase()}`);
-        return;
-      }
-      edit.add({ kind: "style", loc: element.loc, property, value: next });
-    },
-  };
+  const props = styleControl(edit, property, label);
   if (property in ENUM_VALUES) {
     return (
       <ChoiceField

@@ -31,6 +31,7 @@ import {
 import { ConfirmDialog } from "@/features/visual-edit/components/confirm-dialog";
 import { EditMockup } from "@/features/visual-edit/components/edit-intro";
 import { EditPanel } from "@/features/visual-edit/components/edit-panel";
+import { SelectionToolbar } from "@/features/visual-edit/components/selection-toolbar";
 import type { VisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { useWindowEvent } from "@/hooks/use-window-event";
 import { requestJson } from "@/lib/http-client";
@@ -78,6 +79,8 @@ interface PreviewPanelProps {
   isGenerating: boolean;
   iframeRef: RefObject<HTMLIFrameElement | null>;
   edit: VisualEdit;
+  /** A request about one element, to be put in the chat box. */
+  onComment: (message: string) => void;
 }
 
 function PreviewUnavailable() {
@@ -220,6 +223,7 @@ export function PreviewPanel({
   isGenerating,
   iframeRef,
   edit,
+  onComment,
 }: PreviewPanelProps) {
   const [isLeaving, setIsLeaving] = useState(false);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -409,6 +413,13 @@ export function PreviewPanel({
             </>
           ) : (
             <PreviewUnavailable />
+          )}
+          {edit.isOn && (
+            <SelectionToolbar
+              edit={edit}
+              iframeRef={iframeRef}
+              onComment={onComment}
+            />
           )}
         </div>
         {edit.isOn && <EditPanel edit={edit} onReload={reload} />}

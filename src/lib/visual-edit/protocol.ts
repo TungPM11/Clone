@@ -74,6 +74,13 @@ const elementSchema = z.object({
   text: text.nullable(),
   count: z.number().int().min(1),
   styles: stylesSchema,
+  /** Where the element is, in the preview frame's own coordinates. */
+  rect: z.object({
+    top: z.number(),
+    left: z.number(),
+    width: z.number(),
+    height: z.number(),
+  }),
 });
 
 export type SelectedElement = z.infer<typeof elementSchema>;

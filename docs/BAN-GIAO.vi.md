@@ -28,7 +28,7 @@ Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-
 
 1. **Dự án 2, gợi ý dịch vụ trong chat.** HPT đọc yêu cầu và hiện thẻ gợi ý **trước khi** tạo trang; thẻ lưu theo tin nhắn; hộp thoại Connect nằm trong chat; đăng nhập qua OAuth của chính dịch vụ. Bước sau mới cho trang được tạo gọi dịch vụ trực tiếp từ trình duyệt.
 2. **Dự án 3, mô hình gọi công cụ qua MCP.** Lệnh chỉ đọc chạy tự động; lệnh tạo/sửa/xóa phải được duyệt; bật công cụ theo khả năng khai báo của mô hình.
-3. **Dự án 4, Publish và Edit trực quan giống v0.** Edit đã làm: [visual-edit.md](visual-edit.md). Còn lại: Publish (chưa làm cả giao diện), "Describe a change" gửi cho AI. "Add Domain" để sau. Sau khi lấy nhánh này phải chạy lại `sandbox:image` (`hpt-sandbox:2`).
+3. **Dự án 4, Publish và Edit trực quan giống v0.** Edit đã làm: [visual-edit.md](visual-edit.md). Còn lại: Publish (chưa làm cả giao diện). "Add Domain" để sau. Sau khi lấy nhánh này phải chạy lại `sandbox:image` (`hpt-sandbox:2`).
 
 **Chung cho cả ba:** cần cơ chế đăng ký nhà cung cấp mô hình để thêm hoặc thay mô hình mà không sửa luồng sinh trang.
 

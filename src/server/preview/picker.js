@@ -27,6 +27,7 @@
   let themeNames = [];
   let observer = null;
   let frame = 0;
+  let placing = 0;
   let hoverBox = null;
   let selectBox = null;
   let chip = null;
@@ -119,6 +120,11 @@
     return styles;
   };
 
+  const rectOf = (element) => {
+    const { top, left, width, height } = element.getBoundingClientRect();
+    return { top, left, width, height };
+  };
+
   const sendSelected = () => {
     const element = selectedElement();
     if (!element) {
@@ -135,6 +141,7 @@
         text: originalText(element),
         count: byLoc(selected.loc).length,
         styles: stylesOf(element),
+        rect: rectOf(element),
       },
     });
   };
@@ -461,6 +468,11 @@
   const reposition = () => {
     drawSelection();
     leave();
+    // The app's toolbar follows the element: report where it went.
+    if (selected) {
+      cancelAnimationFrame(placing);
+      placing = requestAnimationFrame(sendSelected);
+    }
   };
 
   const outline = (style) => {
@@ -530,6 +542,7 @@
     }
     enabled = false;
     cancelAnimationFrame(frame);
+    cancelAnimationFrame(placing);
     observer.disconnect();
     observer = null;
     restore();

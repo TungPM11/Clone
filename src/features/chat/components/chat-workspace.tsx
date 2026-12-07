@@ -170,6 +170,13 @@ export function ChatWorkspace({
                 isGenerating={session.isBusy}
                 iframeRef={iframeRef}
                 edit={edit}
+                onComment={(request) =>
+                  composer.setMessage(
+                    [composer.message.trim(), request]
+                      .filter(Boolean)
+                      .join("\n"),
+                  )
+                }
               />
             </div>
             {hasOpenedCode && (

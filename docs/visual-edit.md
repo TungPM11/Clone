@@ -17,6 +17,7 @@ Bản xem trước build bằng image cũ không có vị trí phần tử, nên
 Nút **Edit** trên thanh preview (ẩn trên màn hình hẹp dưới 768px).
 
 - **Edit**: nội dung chữ, kiểu chữ, màu, nền, bố cục, viền, hiển thị, bóng của phần tử đang chọn.
+- **Thanh nổi** cạnh phần tử đang chọn: phông, cỡ chữ, đậm, nghiêng, căn lề, màu chữ, màu nền, xóa; ô **Describe a change** + **Add comment** đưa yêu cầu (kèm tệp, dòng, phần tử) vào ô chat, bạn xem lại rồi tự gửi cho mô hình.
 - **Theme**: màu, spacing, cỡ chữ của cả trang; ghi vào cuối `src/theme.css`, CSS viết tay phía trên được giữ.
 - **Layers**: cây phần tử, bấm để chọn.
 - **Ctrl hoặc Alt + kéo** (Mac: cả Cmd): đổi thứ tự phần tử giữa các phần tử cùng cấp trong cùng tệp; vạch xanh cho biết chỗ sẽ thả.
@@ -34,4 +35,4 @@ Nút **Edit** trên thanh preview (ẩn trên màn hình hẹp dưới 768px).
 - Chữ lấy từ dữ liệu chỉ sửa được khi khớp đúng một chuỗi trong `src/`. Nếu chuỗi đó thực ra dùng để so sánh trong mã (không phải để hiển thị), sửa chữ sẽ đổi cả logic.
 - Phần tử trong vòng lặp dùng chung mã: đổi style áp cho tất cả.
 - Đổi style áp cho mọi độ rộng và chế độ tối; biến thể `hover:`, `focus:` được giữ.
-- Chưa có: "Describe a change" gửi cho AI, chuyển phần tử sang khung chứa khác, thay ảnh, chụp màn hình, Publish.
+- Chưa có: chuyển phần tử sang khung chứa khác, thay ảnh, chụp màn hình, Publish.
