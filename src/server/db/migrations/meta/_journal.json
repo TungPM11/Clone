@@ -57,6 +57,13 @@
       "when": 1796581586515,
       "tag": "0007_plugins_platform",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796658027213,
+      "tag": "0008_smooth_chat",
+      "breakpoints": true
     }
   ]
 }

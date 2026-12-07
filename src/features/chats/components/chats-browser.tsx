@@ -8,6 +8,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ListToolbar } from "@/components/layout/list-toolbar";
 import { SearchField } from "@/components/search-field";
@@ -29,6 +30,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "@/components/ui/item";
+import { projectIdOf } from "@/features/projects/lib/group";
 import { formatRelativeTime } from "@/lib/format-relative-time";
 import { getChatDisplayName } from "../lib/chat-display";
 import { getPrivacyOption } from "../lib/chat-privacy";
@@ -139,8 +141,13 @@ function matchesQuery(chat: ChatSummary, query: string): boolean {
   return getChatDisplayName(chat).toLowerCase().includes(query);
 }
 
-export function ChatsBrowser({ chats }: ChatsBrowserProps) {
+export function ChatsBrowser({ chats: all }: ChatsBrowserProps) {
   const [query, setQuery] = useState("");
+  // "View All" on a project lists only that project's chats.
+  const projectId = useSearchParams().get("project");
+  const chats = projectId
+    ? all.filter((chat) => projectIdOf(chat) === projectId)
+    : all;
 
   if (chats.length === 0) {
     return <EmptyState />;

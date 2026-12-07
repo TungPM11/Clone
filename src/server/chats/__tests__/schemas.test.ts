@@ -24,8 +24,11 @@ describe("prompt body schemas", () => {
   it("no longer exports the v0 model or disabled-route schemas", () => {
     expect(Object.keys(schemas).sort()).toEqual([
       "chatIdSchema",
+      "chatProjectBodySchema",
       "createChatBodySchema",
       "messageIdSchema",
+      "projectBodySchema",
+      "projectIdSchema",
       "sendMessageBodySchema",
       "updateChatBodySchema",
       "updateFilesBodySchema",

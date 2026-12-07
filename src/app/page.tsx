@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { NewChatView } from "@/features/chat/components/new-chat-view";
 import { EnvSetup } from "@/features/env-setup/components/env-setup";
 import {
@@ -17,5 +18,10 @@ export default function HomePage() {
     );
   }
 
-  return <NewChatView />;
+  // The view reads `?project=`, which is only known at request time.
+  return (
+    <Suspense fallback={null}>
+      <NewChatView />
+    </Suspense>
+  );
 }

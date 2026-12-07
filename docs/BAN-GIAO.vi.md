@@ -22,6 +22,13 @@ HPT là bản tùy biến của [v0.diy](https://github.com/SujalXplores/v0.diy)
 
 Tệp tiến độ của trang Plugins được viết trước khi merge; trạng thái merge mới nhất là tệp này.
 
+**Mục Projects giống v0** nằm ở nhánh `feat/projects` (tách từ `feat/visual-edit`; chưa push, chưa merge, chưa review độc lập). Thiết kế: [2026-12-07-projects-design.md](superpowers/specs/2026-12-07-projects-design.md).
+
+- Chạy được: thanh bên (Search, Projects, Drafts, cây project), thẻ xem trước khi rê chuột, nút "+" mở "Let's build <tên>", danh sách và trang từng project, tạo/đổi tên project, chuyển chat vào project, "View All". Chat mới trong project nhận **bản sao** code mới nhất của project.
+- Nút chưa có chức năng đều ghi "chưa có" hoặc hiện thông báo "Chưa có chức năng". Chủ dự án sẽ mô tả từng nút sau.
+- Chưa có xóa project. Khung "Production Deployment" chỉ là bản xem trước của chat mới nhất (chưa có Publish).
+- Kéo nhánh về phải chạy `db:migrate` (`0008_smooth_chat.sql`).
+
 ## 3. Việc còn lại
 
 Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (chưa tạo PR, chưa merge; CI chỉ chạy khi có PR).

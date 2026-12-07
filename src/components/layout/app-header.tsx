@@ -1,8 +1,9 @@
 "use client";
 
+import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { Suspense } from "react";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
 import { ChatSelector } from "@/features/chats/components/chat-selector/chat-selector";
 import { useSearchParamFlag } from "@/hooks/use-search-param-flag";
 import { REPOSITORY_URL } from "@/lib/links";
+import { useSidebarToggle } from "./app-shell";
 import { Logo } from "./logo";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -26,36 +28,12 @@ const UserNav = dynamic(() => import("./user-nav").then((mod) => mod.UserNav), {
   loading: AvatarSkeleton,
 });
 
-const NAV_LINKS = [
-  { href: "/chats", label: "Chats" },
-  { href: "/plugins", label: "Plugins" },
-] as const;
-
 function SessionRefreshListener() {
   const { update } = useSession();
   useSearchParamFlag("refresh", "session", () => {
     update();
   });
   return null;
-}
-
-function NavLinks() {
-  const pathname = usePathname();
-
-  return (
-    <nav aria-label="Main" className="flex items-center gap-1">
-      {NAV_LINKS.map(({ href, label }) => {
-        const isActive = pathname === href;
-        return (
-          <Button key={href} asChild variant={isActive ? "secondary" : "ghost"}>
-            <Link href={href} aria-current={isActive ? "page" : undefined}>
-              {label}
-            </Link>
-          </Button>
-        );
-      })}
-    </nav>
-  );
 }
 
 function SignedOutActions() {
@@ -73,6 +51,7 @@ function SignedOutActions() {
 
 export function AppHeader() {
   const { data: session, status } = useSession();
+  const toggleSidebar = useSidebarToggle();
 
   return (
     <header className="sticky top-0 z-40 shrink-0 border-b bg-background">
@@ -82,6 +61,16 @@ export function AppHeader() {
 
       <div className="flex h-12 items-center justify-between gap-2 px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-1">
+          {status === "authenticated" && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Toggle sidebar"
+              onClick={toggleSidebar}
+            >
+              <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />
+            </Button>
+          )}
           <Link
             href="/"
             className="shrink-0 rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
@@ -93,7 +82,6 @@ export function AppHeader() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          {status === "authenticated" && <NavLinks />}
           <Tooltip>
             <TooltipTrigger asChild>
               <Button

@@ -48,12 +48,28 @@ export type ChatOwnership = InferSelectModel<typeof chat_ownerships>;
 export type HptMessageRole = "user" | "assistant";
 export type HptMessageStatus = "streaming" | "done" | "error" | "stopped";
 
+/** A named group of chats that work on the same site. */
+export const hpt_projects = pgTable("hpt_projects", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  user_id: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 80 }).notNull(),
+  created_at: timestamp("created_at", { precision: 3 }).notNull().defaultNow(),
+  updated_at: timestamp("updated_at", { precision: 3 }).notNull().defaultNow(),
+});
+
+export type HptProject = InferSelectModel<typeof hpt_projects>;
+
 export const hpt_chats = pgTable("hpt_chats", {
   id: uuid("id").primaryKey().notNull().defaultRandom(),
   user_id: uuid("user_id")
     .notNull()
     .references(() => users.id),
   title: varchar("title", { length: 255 }),
+  project_id: uuid("project_id").references(() => hpt_projects.id, {
+    onDelete: "set null",
+  }),
   created_at: timestamp("created_at", { precision: 3 }).notNull().defaultNow(),
   updated_at: timestamp("updated_at", { precision: 3 }).notNull().defaultNow(),
 });

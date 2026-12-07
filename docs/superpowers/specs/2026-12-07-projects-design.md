@@ -1,6 +1,6 @@
 # Thiết kế: mục Projects giống v0
 
-Ngày 2026-12-07. Trạng thái: **chờ chủ dự án duyệt**, chưa viết mã.
+Ngày 2026-12-07. Trạng thái: **đã duyệt và đã làm** (nhánh `feat/projects`).
 
 ## Ý định
 

@@ -1,15 +1,23 @@
 import { listUserChats } from "@/server/chats/list-user-chats";
 import { assertWithinChatRateLimit } from "@/server/chats/rate-limit";
 import { authorizeUserRoute } from "@/server/chats/route-auth";
-import { createChatBodySchema } from "@/server/chats/schemas";
-import { createChat } from "@/server/db/queries/hpt-store";
+import { createChatBodySchema, projectIdSchema } from "@/server/chats/schemas";
+import { createChat, deleteChat } from "@/server/db/queries/hpt-store";
+import {
+  assertProjectOwner,
+  copyLatestFiles,
+} from "@/server/db/queries/projects-store";
 import {
   assertMessageFits,
   assertModelAvailable,
   streamReply,
 } from "@/server/hpt/reply-stream";
 import { HttpError } from "@/server/http/errors";
-import { parseJsonBody, requireUserId } from "@/server/http/request";
+import {
+  parseJsonBody,
+  parseParam,
+  requireUserId,
+} from "@/server/http/request";
 import { handleRoute } from "@/server/http/route";
 
 // Local models are slow: a reply may stream for minutes.
@@ -45,7 +53,22 @@ export const POST = handleRoute(
     // Before creating anything: a down model must not leave an empty chat.
     await assertModelAvailable();
 
-    const chat = await createChat(userId);
+    const requested = new URL(request.url).searchParams.get("projectId");
+    const projectId = requested
+      ? parseParam(requested, projectIdSchema)
+      : undefined;
+    if (projectId) {
+      await assertProjectOwner(projectId, userId);
+    }
+
+    const chat = await createChat(userId, undefined, projectId);
+    if (projectId) {
+      // The chat starts from the project's newest code, in a copy of its own.
+      await copyLatestFiles(projectId, chat.id).catch(async (error) => {
+        await deleteChat(chat.id);
+        throw error;
+      });
+    }
     return streamReply(
       { chatId: chat.id, message, newChat: true },
       request.signal,

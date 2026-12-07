@@ -63,6 +63,21 @@ export const updateChatBodySchema = z.object({
     .max(200),
 });
 
+export const projectIdSchema = z.uuid("Invalid project ID");
+
+export const projectBodySchema = z.object({
+  name: z
+    .string({ error: "Project name is required" })
+    .trim()
+    .min(1, "Project name is required")
+    .max(80, "Project name is too long"),
+});
+
+/** Moves a chat into a project, or back to the drafts. */
+export const chatProjectBodySchema = z.object({
+  projectId: projectIdSchema.nullable(),
+});
+
 export const updateFilesBodySchema = z.object({
   files: z
     .array(

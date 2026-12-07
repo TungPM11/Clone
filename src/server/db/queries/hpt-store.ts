@@ -68,7 +68,7 @@ export function toChat(row: HptChat): Chat {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     authorId: row.user_id,
-    metadata: {},
+    metadata: row.project_id ? { projectId: row.project_id } : {},
     writePermission: true,
   };
 }
@@ -96,10 +96,15 @@ function toMessage(row: HptMessage): Message {
 export async function createChat(
   userId: string,
   title?: string,
+  projectId?: string,
 ): Promise<Chat> {
   const [row] = await getDb()
     .insert(hpt_chats)
-    .values({ user_id: userId, title: title ?? null })
+    .values({
+      user_id: userId,
+      title: title ?? null,
+      project_id: projectId ?? null,
+    })
     .returning();
   if (!row) {
     throw new Error("Failed to create chat");

@@ -15,10 +15,12 @@ const LOGIN_URL = "/login?callbackUrl=/";
 const NEW_CHAT_ID = "new-chat";
 
 interface UseNewChatOptions {
+  /** The chat is created in this project, starting from its code. */
+  projectId?: string | undefined;
   onPromptRejected: (prompt: SentPrompt) => void;
 }
 
-export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
+export function useNewChat({ projectId, onPromptRejected }: UseNewChatOptions) {
   const router = useRouter();
   const { status: sessionStatus } = useSession();
   const { mutate } = useSWRConfig();
@@ -31,7 +33,9 @@ export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
     () =>
       new V0Transport({
         urls: {
-          create: chatUrls.create,
+          create: projectId
+            ? `${chatUrls.create}?projectId=${encodeURIComponent(projectId)}`
+            : chatUrls.create,
           send: chatUrls.messages,
           resume: chatUrls.resume,
         },
@@ -42,11 +46,12 @@ export function useNewChat({ onPromptRejected }: UseNewChatOptions) {
           router.push(`/chats/${encodeURIComponent(chatId)}`);
         },
       }),
-    [router, mutate],
+    [router, mutate, projectId],
   );
 
   const chat = useChat<V0UIMessage>({
-    id: NEW_CHAT_ID,
+    // A transport is bound to its id: one per target project.
+    id: projectId ? `${NEW_CHAT_ID}:${projectId}` : NEW_CHAT_ID,
     transport,
     onError: (streamError) => {
       const info = describeChatError(streamError);

@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,10 @@ interface NewChatHeroProps {
   error: string | null;
   onDismissError: () => void;
   onSubmit: (prompt: SentPrompt) => Promise<boolean>;
+  /** Replaces the introduction when the chat starts inside a project. */
+  heading?: ReactNode;
+  /** Extra controls in the prompt box. */
+  tools?: ReactNode;
 }
 
 export function NewChatHero({
@@ -26,6 +31,8 @@ export function NewChatHero({
   error,
   onDismissError,
   onSubmit,
+  heading,
+  tools,
 }: NewChatHeroProps) {
   return (
     <div className="relative flex flex-1 flex-col">
@@ -34,14 +41,18 @@ export function NewChatHero({
       <div className="relative flex flex-1 items-center justify-center px-4 py-16 sm:px-6">
         <div className="w-full max-w-2xl">
           <div className="mb-8 flex flex-col items-center gap-4 text-center">
-            <Badge variant="outline">Runs on your own local model</Badge>
-            <h1 className="text-balance font-semibold text-3xl tracking-tight sm:text-5xl">
-              What do you want to build?
-            </h1>
-            <p className="max-w-md text-balance text-muted-foreground text-sm sm:text-base">
-              Describe an app, page or component. HPT writes the code with a
-              model on your machine and you see it running in a sandbox.
-            </p>
+            {heading || (
+              <>
+                <Badge variant="outline">Runs on your own local model</Badge>
+                <h1 className="text-balance font-semibold text-3xl tracking-tight sm:text-5xl">
+                  What do you want to build?
+                </h1>
+                <p className="max-w-md text-balance text-muted-foreground text-sm sm:text-base">
+                  Describe an app, page or component. HPT writes the code with a
+                  model on your machine and you see it running in a sandbox.
+                </p>
+              </>
+            )}
           </div>
 
           {isCreating && pendingPrompt ? (
@@ -60,6 +71,7 @@ export function NewChatHero({
                 isBusy={isCreating}
                 placeholder="Ask HPT to build a dashboard for tracking habits…"
                 autoFocus
+                leadingTools={tools}
                 className="shadow-foreground/5 shadow-lg"
                 textareaClassName="min-h-24"
               />
@@ -85,7 +97,7 @@ export function NewChatHero({
             </Alert>
           )}
 
-          {!isCreating && (
+          {!(isCreating || heading) && (
             <div className="mt-8">
               <PromptSuggestions
                 onSelect={(text) =>
