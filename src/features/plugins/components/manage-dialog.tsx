@@ -33,6 +33,7 @@ import {
 } from "../hooks/use-guarded-dialog";
 import { isCustomMcpId } from "../lib/connection-state";
 import { deleteConnection } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import type { PublicConnection } from "../lib/types";
 import { restoreRowFocus, rowKey } from "./catalog-section";
 import { type ConnectableEntry, CredentialForm } from "./connect-dialog";
@@ -129,20 +130,24 @@ function DisconnectButton({
     setPending(true);
     const endRequest = track();
     setError(null);
-    try {
-      await deleteConnection(entry.kind, entry.id);
-      toast.success(
-        custom ? `Removed ${entry.name}` : `Disconnected ${entry.name}`,
-      );
-      setOpen(false);
-      mutate();
-      onDisconnected(rowKey(entry));
-    } catch (caught) {
-      setError(readableError(caught, "Failed to delete the connection"));
-    } finally {
-      setPending(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        await deleteConnection(entry.kind, entry.id);
+        toast.success(
+          custom ? `Removed ${entry.name}` : `Disconnected ${entry.name}`,
+        );
+        setOpen(false);
+        mutate();
+        onDisconnected(rowKey(entry));
+      },
+      (caught) => {
+        setError(readableError(caught, "Failed to delete the connection"));
+      },
+      () => {
+        setPending(false);
+        endRequest();
+      },
+    );
   };
 
   return (

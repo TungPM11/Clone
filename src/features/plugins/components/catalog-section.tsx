@@ -27,6 +27,7 @@ import {
   visibleAfterMore,
 } from "../lib/pagination";
 import { fetchCatalogPage } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import type { CatalogEntry, CatalogPage } from "../lib/types";
 import { PluginLogo } from "./plugin-logo";
 import { PluginRowList, PluginSection } from "./plugin-section";
@@ -270,28 +271,32 @@ export function CatalogSection({
     const target = visibleAfterMore(visible, total, config.step);
     setLoading(true);
     setError(null);
-    let loaded = entries;
-    try {
-      for (
-        let page = missingPage(loaded.length, target);
-        page !== null;
-        page = missingPage(loaded.length, target)
-      ) {
-        const result = await fetchCatalogPage(kind, page);
-        setTotal(result.total);
-        const merged = mergePage(loaded, result.entries);
-        if (merged === loaded) {
-          break; // Nothing new: the catalog is shorter than expected.
+    await runSettled(
+      async () => {
+        let loaded = entries;
+        for (
+          let page = missingPage(loaded.length, target);
+          page !== null;
+          page = missingPage(loaded.length, target)
+        ) {
+          const result = await fetchCatalogPage(kind, page);
+          setTotal(result.total);
+          const merged = mergePage(loaded, result.entries);
+          if (merged === loaded) {
+            break; // Nothing new: the catalog is shorter than expected.
+          }
+          loaded = merged;
+          setEntries(loaded);
         }
-        loaded = merged;
-        setEntries(loaded);
-      }
-      setVisible(Math.min(target, loaded.length));
-    } catch (caught) {
-      setError(errorMessage(caught));
-    } finally {
-      setLoading(false);
-    }
+        setVisible(Math.min(target, loaded.length));
+      },
+      (caught) => {
+        setError(errorMessage(caught));
+      },
+      () => {
+        setLoading(false);
+      },
+    );
   };
 
   const showLess = () => {

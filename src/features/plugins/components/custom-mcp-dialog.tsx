@@ -26,6 +26,7 @@ import {
   validateServerName,
 } from "../lib/connection-state";
 import { createCustomMcp } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import {
   FormErrorAlert,
   readableError,
@@ -82,26 +83,30 @@ function CustomMcpForm({
     setSubmitting(true);
     const endRequest = track();
     setServerError(null);
-    try {
-      const connection = await createCustomMcp({
-        name: name.trim(),
-        url: url.trim(),
-        ...(headerName ? { headerName } : {}),
-        ...(secret ? { secret } : {}),
-      });
-      setSecret("");
-      toast.success(`Connected ${connection.name}`);
-      mutate();
-      onSaved();
-    } catch (error) {
-      // 409 (20 servers), 429 (rate limit) and 400 come back readable.
-      setServerError(readableError(error, "Failed to add the MCP server"));
-      const target = secret ? secretRef : nameRef;
-      requestAnimationFrame(() => target.current?.focus());
-    } finally {
-      setSubmitting(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        const connection = await createCustomMcp({
+          name: name.trim(),
+          url: url.trim(),
+          ...(headerName ? { headerName } : {}),
+          ...(secret ? { secret } : {}),
+        });
+        setSecret("");
+        toast.success(`Connected ${connection.name}`);
+        mutate();
+        onSaved();
+      },
+      (error) => {
+        // 409 (20 servers), 429 (rate limit) and 400 come back readable.
+        setServerError(readableError(error, "Failed to add the MCP server"));
+        const target = secret ? secretRef : nameRef;
+        requestAnimationFrame(() => target.current?.focus());
+      },
+      () => {
+        setSubmitting(false);
+        endRequest();
+      },
+    );
   };
 
   return (

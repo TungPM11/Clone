@@ -16,6 +16,7 @@ import {
   type BeginRequest,
   useRequestTracker,
 } from "../hooks/use-guarded-dialog";
+import { runSettled } from "../lib/run-settled";
 import { FormErrorAlert, readableError } from "./connection-fields";
 
 /**
@@ -62,16 +63,20 @@ export function ConfirmActionButton({
     setPending(true);
     const endRequest = track();
     setError(null);
-    try {
-      await action();
-      setOpen(false);
-      onDone?.();
-    } catch (caught) {
-      setError(readableError(caught, fallbackError));
-    } finally {
-      setPending(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        await action();
+        setOpen(false);
+        onDone?.();
+      },
+      (caught) => {
+        setError(readableError(caught, fallbackError));
+      },
+      () => {
+        setPending(false);
+        endRequest();
+      },
+    );
   };
 
   return (

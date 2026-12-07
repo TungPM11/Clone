@@ -41,6 +41,7 @@ import {
 } from "../lib/connectors";
 import { closeIfCurrent } from "../lib/dialog-guard";
 import { deleteConnector, putConnector } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import type { CatalogEntry, ConnectorProvider } from "../lib/types";
 import { ConfirmActionButton } from "./confirm-action";
 import {
@@ -117,20 +118,24 @@ function TokenForm({
     setSubmitting(true);
     const endRequest = track();
     setServerError(null);
-    try {
-      await putConnector(entry.id, token.trim());
-      setToken("");
-      toast.success(`Linked ${entry.name}`);
-      mutate();
-      onSaved(entry.id);
-    } catch (error) {
-      // "GitHub rejected that token" (400) / "Could not reach GitHub" (502).
-      setServerError(readableError(error, "Failed to link the account"));
-      requestAnimationFrame(() => tokenRef.current?.focus());
-    } finally {
-      setSubmitting(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        await putConnector(entry.id, token.trim());
+        setToken("");
+        toast.success(`Linked ${entry.name}`);
+        mutate();
+        onSaved(entry.id);
+      },
+      (error) => {
+        // "GitHub rejected that token" (400) / "Could not reach GitHub" (502).
+        setServerError(readableError(error, "Failed to link the account"));
+        requestAnimationFrame(() => tokenRef.current?.focus());
+      },
+      () => {
+        setSubmitting(false);
+        endRequest();
+      },
+    );
   };
 
   return (

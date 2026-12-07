@@ -39,6 +39,7 @@ import {
 } from "../hooks/use-guarded-dialog";
 import { useSkills } from "../hooks/use-skills";
 import { createSkill, deleteSkill, importSkillZip } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import {
   formatCount,
   MAX_SKILL_CONTENT_BYTES,
@@ -200,22 +201,26 @@ function CreateSkillForm({
     setSubmitting(true);
     const endRequest = track();
     setServerError(null);
-    try {
-      const skill = await createSkill({
-        name: name.trim(),
-        description: description.trim(),
-        content,
-      });
-      await mutate((data) => withSkill(data, skill), { revalidate: false });
-      toast.success(`Created ${skill.name}`);
-      onSaved();
-    } catch (error) {
-      setServerError(readableError(error, "Failed to create the skill"));
-      requestAnimationFrame(() => nameRef.current?.focus());
-    } finally {
-      setSubmitting(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        const skill = await createSkill({
+          name: name.trim(),
+          description: description.trim(),
+          content,
+        });
+        await mutate((data) => withSkill(data, skill), { revalidate: false });
+        toast.success(`Created ${skill.name}`);
+        onSaved();
+      },
+      (error) => {
+        setServerError(readableError(error, "Failed to create the skill"));
+        requestAnimationFrame(() => nameRef.current?.focus());
+      },
+      () => {
+        setSubmitting(false);
+        endRequest();
+      },
+    );
   };
 
   return (
@@ -329,19 +334,23 @@ function ImportSkillForm({
     setSubmitting(true);
     const endRequest = track();
     setServerError(null);
-    try {
-      const skill = await importSkillZip(file);
-      await mutate((data) => withSkill(data, skill), { revalidate: false });
-      toast.success(`Imported ${skill.name}`);
-      onSaved();
-    } catch (error) {
-      // SkillZipError messages ("The ZIP has no SKILL.md file", ...).
-      setServerError(readableError(error, "Failed to import the skill"));
-      requestAnimationFrame(() => inputRef.current?.focus());
-    } finally {
-      setSubmitting(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        const skill = await importSkillZip(file);
+        await mutate((data) => withSkill(data, skill), { revalidate: false });
+        toast.success(`Imported ${skill.name}`);
+        onSaved();
+      },
+      (error) => {
+        // SkillZipError messages ("The ZIP has no SKILL.md file", ...).
+        setServerError(readableError(error, "Failed to import the skill"));
+        requestAnimationFrame(() => inputRef.current?.focus());
+      },
+      () => {
+        setSubmitting(false);
+        endRequest();
+      },
+    );
   };
 
   const describedBy = [`${id}-description`, fileError ? `${id}-error` : null]

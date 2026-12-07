@@ -30,6 +30,7 @@ import { Switch } from "@/components/ui/switch";
 import { useSkills } from "../hooks/use-skills";
 import { closeIfCurrent } from "../lib/dialog-guard";
 import { connectCatalogSkill, setSkillEnabled } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import {
   catalogSkillFor,
   ownSkills,
@@ -329,47 +330,56 @@ export function SkillsSection({
       return;
     }
     setConnecting((current) => new Set(current).add(entry.id));
-    try {
-      const skill = await connectCatalogSkill(entry.id);
-      await mutate((data) => withSkill(data, skill), { revalidate: false });
-      toast.success(`Connected ${entry.name}`);
-      requestAnimationFrame(() => focusSkillRow(catalogKey(entry.id)));
-    } catch (caught) {
-      // 409 "Already connected", 502 "Could not download ...": readable.
-      toast.error(readableError(caught, "Failed to connect the skill"));
-      mutate();
-    } finally {
-      setConnecting((current) => {
-        const next = new Set(current);
-        next.delete(entry.id);
-        return next;
-      });
-    }
+    await runSettled(
+      async () => {
+        const skill = await connectCatalogSkill(entry.id);
+        await mutate((data) => withSkill(data, skill), { revalidate: false });
+        toast.success(`Connected ${entry.name}`);
+        requestAnimationFrame(() => focusSkillRow(catalogKey(entry.id)));
+      },
+      (caught) => {
+        // 409 "Already connected", 502 "Could not download ...": readable.
+        toast.error(readableError(caught, "Failed to connect the skill"));
+        mutate();
+      },
+      () => {
+        setConnecting((current) => {
+          const next = new Set(current);
+          next.delete(entry.id);
+          return next;
+        });
+      },
+    );
   };
 
   const toggle = useCallback(
     async (skill: PublicSkill, enabled: boolean) => {
       setToggling((current) => new Set(current).add(skill.id));
-      try {
-        await mutate(
-          async (data) =>
-            withSkill(data, await setSkillEnabled(skill.id, enabled)),
-          {
-            optimisticData: (data) => withSkillEnabled(data, skill.id, enabled),
-            rollbackOnError: true,
-            populateCache: true,
-            revalidate: false,
-          },
-        );
-      } catch (caught) {
-        toast.error(readableError(caught, "Failed to update the skill"));
-      } finally {
-        setToggling((current) => {
-          const next = new Set(current);
-          next.delete(skill.id);
-          return next;
-        });
-      }
+      await runSettled(
+        async () => {
+          await mutate(
+            async (data) =>
+              withSkill(data, await setSkillEnabled(skill.id, enabled)),
+            {
+              optimisticData: (data) =>
+                withSkillEnabled(data, skill.id, enabled),
+              rollbackOnError: true,
+              populateCache: true,
+              revalidate: false,
+            },
+          );
+        },
+        (caught) => {
+          toast.error(readableError(caught, "Failed to update the skill"));
+        },
+        () => {
+          setToggling((current) => {
+            const next = new Set(current);
+            next.delete(skill.id);
+            return next;
+          });
+        },
+      );
     },
     [mutate],
   );

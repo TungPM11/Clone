@@ -48,6 +48,10 @@ const conn = (secretEncrypted: string | null, name = "GitHub") => ({
   secretEncrypted,
 });
 
+// Rows inserted back to back can share a created_at on a fast machine; wait so
+// the order-by-created_at assertions below do not depend on the slug tie-break.
+const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 15));
+
 const skill = (slug: string, extra: Record<string, unknown> = {}) => ({
   slug,
   name: `Name ${slug}`,
@@ -251,7 +255,9 @@ describe("skills", () => {
 
   it("listEnabledSkills returns only enabled skills of that user in order, with content", async () => {
     await insertSkill(a, skill("zeta"));
+    await tick();
     const off = await insertSkill(a, skill("off"));
+    await tick();
     await insertSkill(a, skill("alpha"));
     await insertSkill(b, skill("theirs"));
     await setSkillEnabled(a, off.id, false);
@@ -265,7 +271,9 @@ describe("skills", () => {
   it("listEnabledSkillsForPrompt loads only a content prefix of each enabled skill", async () => {
     const long = `${"日".repeat(SKILL_PROMPT_CONTENT_CHARS)}TAIL`;
     await insertSkill(a, skill("zeta", { content: long }));
+    await tick();
     const off = await insertSkill(a, skill("off"));
+    await tick();
     await insertSkill(a, skill("alpha"));
     await insertSkill(b, skill("theirs"));
     await setSkillEnabled(a, off.id, false);

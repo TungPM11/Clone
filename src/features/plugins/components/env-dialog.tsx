@@ -39,6 +39,7 @@ import {
   validateEnvValue,
 } from "../lib/env-screens";
 import { deleteEnvVar, putEnvVar } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import type { PublicEnvVar } from "../lib/types";
 import { ConfirmActionButton } from "./confirm-action";
 import {
@@ -169,25 +170,29 @@ function EnvValueForm({
     setSubmitting(true);
     const endRequest = track();
     setServerError(null);
-    try {
-      await putEnvVar(target, value);
-      setValue("");
-      setName("");
-      toast.success(`Saved ${target}`);
-      await mutate();
-      onSaved();
-    } catch (error) {
-      setServerError(readableError(error, "Failed to save the variable"));
-      requestAnimationFrame(() =>
-        (fixedName
-          ? (valueAreaRef.current ?? valueInputRef.current)
-          : nameRef.current
-        )?.focus(),
-      );
-    } finally {
-      setSubmitting(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        await putEnvVar(target, value);
+        setValue("");
+        setName("");
+        toast.success(`Saved ${target}`);
+        await mutate();
+        onSaved();
+      },
+      (error) => {
+        setServerError(readableError(error, "Failed to save the variable"));
+        requestAnimationFrame(() =>
+          (fixedName
+            ? (valueAreaRef.current ?? valueInputRef.current)
+            : nameRef.current
+          )?.focus(),
+        );
+      },
+      () => {
+        setSubmitting(false);
+        endRequest();
+      },
+    );
   };
 
   const valueLabel = fixedName ? `New value for ${fixedName}` : "Value";

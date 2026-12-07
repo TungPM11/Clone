@@ -21,6 +21,7 @@ import {
 } from "../hooks/use-guarded-dialog";
 import { validateHttpsUrl, validateSecret } from "../lib/connection-state";
 import { putConnection } from "../lib/plugins-api";
+import { runSettled } from "../lib/run-settled";
 import type { CatalogEntry, GenericConnectionKind } from "../lib/types";
 import { restoreRowFocus, rowKey } from "./catalog-section";
 import {
@@ -106,26 +107,30 @@ export function CredentialForm({
     setSubmitting(true);
     const endRequest = track();
     setServerError(null);
-    try {
-      const trimmedUrl = baseUrl.trim();
-      await putConnection(entry.kind, entry.id, {
-        secret,
-        ...(withBaseUrl && trimmedUrl
-          ? { config: { baseUrl: trimmedUrl } }
-          : {}),
-      });
-      setSecret("");
-      toast.success(successMessage);
-      mutate();
-      onSaved(rowKey(entry));
-    } catch (error) {
-      // Only the server's readable message; the typed secret stays in the input.
-      setServerError(readableError(error, "Failed to save the connection"));
-      requestAnimationFrame(() => secretRef.current?.focus());
-    } finally {
-      setSubmitting(false);
-      endRequest();
-    }
+    await runSettled(
+      async () => {
+        const trimmedUrl = baseUrl.trim();
+        await putConnection(entry.kind, entry.id, {
+          secret,
+          ...(withBaseUrl && trimmedUrl
+            ? { config: { baseUrl: trimmedUrl } }
+            : {}),
+        });
+        setSecret("");
+        toast.success(successMessage);
+        mutate();
+        onSaved(rowKey(entry));
+      },
+      (error) => {
+        // Only the server's readable message; the typed secret stays in the input.
+        setServerError(readableError(error, "Failed to save the connection"));
+        requestAnimationFrame(() => secretRef.current?.focus());
+      },
+      () => {
+        setSubmitting(false);
+        endRequest();
+      },
+    );
   };
 
   return (
