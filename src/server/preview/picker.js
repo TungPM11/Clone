@@ -28,6 +28,8 @@
   let observer = null;
   let frame = 0;
   let placing = 0;
+  let markers = []; // [{ loc, index }] of the user's comments
+  let markerBoxes = [];
   let hoverBox = null;
   let selectBox = null;
   let chip = null;
@@ -332,6 +334,24 @@
     }
   };
 
+  const drawMarkers = () => {
+    for (const box of markerBoxes) {
+      box.remove();
+    }
+    markerBoxes = markers.flatMap(({ loc, index }, number) => {
+      const element = byLoc(loc)[index];
+      if (!element?.getClientRects().length) {
+        return [];
+      }
+      const { top, left, width, height } = element.getBoundingClientRect();
+      const box = outline(
+        `display:block;width:22px;height:22px;border-radius:50%;background:#2563eb;color:#fff;font:700 12px/22px system-ui;text-align:center;top:${top + height / 2 - 11}px;left:${left + width / 2 - 11}px`,
+      );
+      box.textContent = String(number + 1);
+      return [box];
+    });
+  };
+
   const select = (next, scroll) => {
     selected = next;
     if (scroll) {
@@ -467,6 +487,7 @@
   };
   const reposition = () => {
     drawSelection();
+    drawMarkers();
     leave();
     // The app's toolbar follows the element: report where it went.
     if (selected) {
@@ -519,6 +540,7 @@
       frame = requestAnimationFrame(() => {
         apply();
         drawSelection();
+        drawMarkers();
         sendLayers();
       });
     });
@@ -548,6 +570,8 @@
     restore();
     pending = { changes: [], css: [] };
     selected = null;
+    markers = [];
+    drawMarkers();
     for (const [type, handler] of listeners) {
       window.removeEventListener(type, handler, true);
     }
@@ -568,6 +592,9 @@
       enable();
     } else if (message?.type === "hpt-edit:disable") {
       disable();
+    } else if (enabled && message?.type === "hpt-edit:notes") {
+      markers = message.markers;
+      drawMarkers();
     } else if (enabled && message?.type === "hpt-edit:select") {
       select(
         message.loc ? { loc: message.loc, index: message.index } : null,
@@ -577,6 +604,7 @@
       pending = { changes: message.changes, css: message.css };
       apply();
       drawSelection();
+      drawMarkers();
       sendSelected();
       sendLayers();
     }

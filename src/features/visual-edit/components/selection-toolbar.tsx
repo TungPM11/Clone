@@ -11,7 +11,6 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -24,7 +23,6 @@ import { cn } from "@/lib/utils";
 import { ENUM_VALUES } from "@/lib/visual-edit/properties";
 import type { SelectedElement } from "@/lib/visual-edit/protocol";
 import type { VisualEdit } from "../hooks/use-visual-edit";
-import { commentMessage } from "../lib/comment";
 import { styleControl } from "../lib/style-control";
 
 const SIZES = [12, 14, 16, 18, 20, 24, 30, 36, 48, 60, 72].map((n) => `${n}px`);
@@ -195,12 +193,10 @@ function Toolbar({
   edit,
   element,
   iframeRef,
-  onComment,
 }: {
   edit: VisualEdit;
   element: SelectedElement;
   iframeRef: RefObject<HTMLIFrameElement | null>;
-  onComment: (message: string) => void;
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -244,9 +240,8 @@ function Toolbar({
         onSubmit={(event) => {
           event.preventDefault();
           if (comment.trim()) {
-            onComment(commentMessage(element, comment));
+            edit.addNote(element, comment.trim());
             setComment("");
-            toast.success("Added to the chat box. Send it when you are ready.");
           }
         }}
       >
@@ -271,7 +266,6 @@ function Toolbar({
 export function SelectionToolbar(props: {
   edit: VisualEdit;
   iframeRef: RefObject<HTMLIFrameElement | null>;
-  onComment: (message: string) => void;
 }) {
   const element = props.edit.selected;
   // A hidden element (a pending delete) has no box to sit next to.

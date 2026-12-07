@@ -79,8 +79,6 @@ interface PreviewPanelProps {
   isGenerating: boolean;
   iframeRef: RefObject<HTMLIFrameElement | null>;
   edit: VisualEdit;
-  /** A request about one element, to be put in the chat box. */
-  onComment: (message: string) => void;
 }
 
 function PreviewUnavailable() {
@@ -223,7 +221,6 @@ export function PreviewPanel({
   isGenerating,
   iframeRef,
   edit,
-  onComment,
 }: PreviewPanelProps) {
   const [isLeaving, setIsLeaving] = useState(false);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -414,13 +411,7 @@ export function PreviewPanel({
           ) : (
             <PreviewUnavailable />
           )}
-          {edit.isOn && (
-            <SelectionToolbar
-              edit={edit}
-              iframeRef={iframeRef}
-              onComment={onComment}
-            />
-          )}
+          {edit.isOn && <SelectionToolbar edit={edit} iframeRef={iframeRef} />}
         </div>
         {edit.isOn && <EditPanel edit={edit} onReload={reload} />}
       </div>

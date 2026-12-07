@@ -36,8 +36,10 @@ interface PromptComposerProps {
   composer: PromptComposerState;
   onSubmit: (prompt: SentPrompt) => Promise<boolean>;
   isBusy: boolean;
-  /** Sending is not allowed for now (unsaved visual edits). */
+  /** Sending is not allowed for now (visual edits are being saved). */
   isLocked?: boolean;
+  /** There is something to send even with nothing typed. */
+  hasExtras?: boolean;
   onStop?: () => void;
   isStopping?: boolean;
   placeholder: string;
@@ -69,6 +71,7 @@ export function PromptComposer({
   onSubmit,
   isBusy,
   isLocked = false,
+  hasExtras = false,
   onStop,
   isStopping = false,
   placeholder,
@@ -78,7 +81,8 @@ export function PromptComposer({
   textareaClassName,
 }: PromptComposerProps) {
   const [isDragOver, setIsDragOver] = useState(false);
-  const canSend = Boolean(composer.message.trim()) && !composer.isProcessing;
+  const canSend =
+    Boolean(composer.message.trim() || hasExtras) && !composer.isProcessing;
 
   useWindowEvent("dragover", (event) => {
     if (hasFiles(event)) {

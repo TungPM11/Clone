@@ -130,6 +130,8 @@ export type PickerMessage = z.infer<typeof pickerMessageSchema>;
 export type AppMessage =
   | { type: "hpt-edit:enable" }
   | { type: "hpt-edit:disable" }
+  /** Numbered markers for the comments, in order. */
+  | { type: "hpt-edit:notes"; markers: { loc: string; index: number }[] }
   | { type: "hpt-edit:select"; loc: string | null; index: number }
   /** The whole list of pending changes, not an increment. */
   | {

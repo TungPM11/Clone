@@ -3,9 +3,11 @@
 import type { Chat, Message } from "@v0-sdk/react";
 import { useRef, useState } from "react";
 import { ResizableLayout } from "@/components/layout/resizable-layout";
+import { PendingEdits } from "@/features/visual-edit/components/pending-edits";
 import { useVisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
+import { requestText } from "@/features/visual-edit/lib/notes";
 import { cn } from "@/lib/utils";
-import { useChatSession } from "../hooks/use-chat-session";
+import { type SentPrompt, useChatSession } from "../hooks/use-chat-session";
 import { usePromptComposer } from "../hooks/use-prompt-composer";
 import { ChatConversation } from "./chat-conversation";
 import { CodePanel } from "./code-panel";
@@ -107,6 +109,29 @@ export function ChatWorkspace({
     onSaved: bumpRevision,
   });
 
+  /** Saves the quick edits first, then sends the text and the comments. */
+  const sendPrompt = async (prompt: SentPrompt) => {
+    // Deleting or moving shifts lines: the comments then go without them.
+    const shifted = edit.changes.some(
+      (change) => change.kind === "delete" || change.kind === "move",
+    );
+    if (edit.isDirty && !(await edit.save())) {
+      return false;
+    }
+    const notes = edit.notes;
+    const text = requestText(prompt.text, notes, !shifted);
+    if (!text) {
+      // Only quick edits: saved, and nothing for the model to do.
+      return prompt.attachments.length === 0;
+    }
+    edit.clearNotes();
+    const sent = await session.send({ ...prompt, text });
+    if (!sent) {
+      edit.restoreNotes(notes);
+    }
+    return sent;
+  };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex shrink-0 border-b p-2 md:hidden">
@@ -129,18 +154,16 @@ export function ChatWorkspace({
           <>
             <ChatConversation session={session} />
             <div className="shrink-0 px-3 pt-1 pb-3">
+              <PendingEdits edit={edit} />
               <PromptComposer
                 composer={composer}
-                onSubmit={(prompt) => session.send(prompt)}
+                onSubmit={sendPrompt}
+                hasExtras={edit.isDirty || edit.notes.length > 0}
                 isBusy={session.isBusy}
                 onStop={() => session.stop()}
                 isStopping={session.isStopping}
-                placeholder={
-                  edit.isDirty
-                    ? "Save or reset your visual edits first"
-                    : "Ask HPT for changes…"
-                }
-                isLocked={edit.isDirty}
+                placeholder="Ask HPT for changes…"
+                isLocked={edit.isSaving}
                 className="mx-auto w-full max-w-3xl"
               />
             </div>
@@ -170,13 +193,6 @@ export function ChatWorkspace({
                 isGenerating={session.isBusy}
                 iframeRef={iframeRef}
                 edit={edit}
-                onComment={(request) =>
-                  composer.setMessage(
-                    [composer.message.trim(), request]
-                      .filter(Boolean)
-                      .join("\n"),
-                  )
-                }
               />
             </div>
             {hasOpenedCode && (

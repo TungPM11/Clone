@@ -17,11 +17,12 @@ Bản xem trước build bằng image cũ không có vị trí phần tử, nên
 Nút **Edit** trên thanh preview (ẩn trên màn hình hẹp dưới 768px).
 
 - **Edit**: nội dung chữ, kiểu chữ, màu, nền, bố cục, viền, hiển thị, bóng của phần tử đang chọn.
-- **Thanh nổi** cạnh phần tử đang chọn: phông, cỡ chữ, đậm, nghiêng, căn lề, màu chữ, màu nền, xóa; ô **Describe a change** + **Add comment** đưa yêu cầu (kèm tệp, dòng, phần tử) vào ô chat, bạn xem lại rồi tự gửi cho mô hình.
+- **Thanh nổi** cạnh phần tử đang chọn: phông, cỡ chữ, đậm, nghiêng, căn lề, màu chữ, màu nền, xóa; ô **Describe a change** + **Add comment** chỉ ghi chú: hiện thẻ đánh số phía trên ô chat và số tương ứng trên preview, chưa gửi gì.
+- **Khi bấm gửi chat:** các chỉnh nhanh (dòng "N design edit") được Save trước, rồi nội dung gõ và các ghi chú (kèm tệp, dòng, phần tử) mới gửi cho mô hình. Chỉ có chỉnh nhanh thì chỉ Save.
 - **Theme**: màu, spacing, cỡ chữ của cả trang; ghi vào cuối `src/theme.css`, CSS viết tay phía trên được giữ.
 - **Layers**: cây phần tử, bấm để chọn.
 - **Ctrl hoặc Alt + kéo** (Mac: cả Cmd): đổi thứ tự phần tử giữa các phần tử cùng cấp trong cùng tệp; vạch xanh cho biết chỗ sẽ thả.
-- Undo, Redo, Delete, Reset, Save. Thay đổi chưa lưu được giữ khi tải lại tab; trong lúc đó ô chat bị khóa.
+- Undo, Redo, Delete, Reset, Save. Thay đổi chưa lưu và ghi chú được giữ khi tải lại tab.
 
 ## Cách hoạt động
 

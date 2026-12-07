@@ -26,6 +26,7 @@ import {
   saveState,
   undo,
 } from "../lib/changes";
+import { loadNotes, MAX_NOTES, type Note, saveNotes } from "../lib/notes";
 
 export interface ThemeVariable {
   name: string;
@@ -85,6 +86,7 @@ export function useVisualEdit({
   const [staleFiles, setStaleFiles] = useState<string[] | null>(null);
   // After a save the old page keeps showing the edits until the new build.
   const keepPreviewRef = useRef(false);
+  const [notes, setNotes] = useState<Note[]>([]);
   const isDirty = state.changes.length > 0;
   // For what runs after an await, when `state` may be out of date.
   const stateRef = useRef(state);
@@ -106,6 +108,18 @@ export function useVisualEdit({
       changes,
       css: previewDeclarations(changes),
     });
+
+  const sendNotes = (list: Note[]) =>
+    send({
+      type: "hpt-edit:notes",
+      markers: list.map(({ loc, index }) => ({ loc, index })),
+    });
+
+  const storeNotes = (list: Note[]) => {
+    setNotes(list);
+    saveNotes(chatId, list);
+    sendNotes(list);
+  };
 
   const store = (next: EditState) => {
     setState(next);
@@ -132,6 +146,7 @@ export function useVisualEdit({
 
   // Edits left over from before a navigation: bring edit mode back with them.
   useEffect(() => {
+    setNotes(loadNotes(chatId));
     const stored = loadState(chatId);
     if (stored) {
       setState(stored);
@@ -178,6 +193,7 @@ export function useVisualEdit({
         );
       }
       store(moved.state);
+      sendNotes(notes);
       if (!keepPreviewRef.current) {
         sendChanges(moved.state.changes);
       }
@@ -222,6 +238,7 @@ export function useVisualEdit({
     setIsSaving(true);
     const result = await postEdits(url, state);
     setIsSaving(false);
+    const saved = !(result.staleFiles || result.error);
     if (result.staleFiles) {
       setStaleFiles(result.staleFiles);
     } else if (result.error) {
@@ -233,6 +250,7 @@ export function useVisualEdit({
       toast.success("Saved. Rebuilding the preview…");
       onSaved();
     }
+    return saved;
   };
 
   return {
@@ -252,6 +270,20 @@ export function useVisualEdit({
     close,
     connect,
     save,
+    notes,
+    addNote: (element: SelectedElement, comment: string) => {
+      if (notes.length >= MAX_NOTES) {
+        toast.error("Send or remove some comments first.");
+        return;
+      }
+      const { loc, index, tag, text } = element;
+      const id = `${Date.now()}-${notes.length}`;
+      storeNotes([...notes, { id, loc, index, tag, text, comment }]);
+    },
+    removeNote: (id: string) =>
+      storeNotes(notes.filter((note) => note.id !== id)),
+    clearNotes: () => storeNotes([]),
+    restoreNotes: storeNotes,
     add: (change: Change) => update(addChange(state, change)),
     undo: () => update(undo(state)),
     redo: () => update(redo(state)),
