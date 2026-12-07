@@ -17,7 +17,8 @@ Bản xem trước build bằng image cũ không có vị trí phần tử, nên
 Nút **Edit** trên thanh preview (ẩn trên màn hình hẹp dưới 768px).
 
 - **Edit**: nội dung chữ, kiểu chữ, màu, nền, bố cục, viền, hiển thị, bóng của phần tử đang chọn.
-- **Thanh nổi** cạnh phần tử đang chọn: phông, cỡ chữ, đậm, nghiêng, căn lề, màu chữ, màu nền, xóa; ô **Describe a change** + **Add comment** ghim một ghi chú tại phần tử đó, chỉ hiện trên preview khi bật Edit (gỡ bằng ✕ trên thanh nổi). Ghi chú không gửi đi đâu và không vào chat.
+- **Thanh nổi** cạnh phần tử đang chọn: phông, cỡ chữ, đậm, nghiêng, căn lề, màu chữ, màu nền, xóa; ô **Describe a change** + **Add comment** ghim một ghi chú tại phần tử đó, chỉ hiện trên preview khi bật Edit (gỡ bằng ✕ trên thanh nổi). Ghi chú nằm ở thanh chờ cho đến khi bạn gửi tin nhắn.
+- **Thanh chờ "design edits"** phía trên ô chat: ghi chú và chỉnh nhanh, đánh số, kèm thẻ phần tử. Bấm Gửi (có thể để trống ô chat) thì cả danh sách đi vào chat thành một tin nhắn: mô hình được yêu cầu làm các ghi chú; chỉnh nhanh được báo là đã lưu trong code, không làm lại. Gửi xong thanh trống. Khi Edit còn bật, ✕ trên một chỉnh nhanh trả code về như chưa chỉnh; sau khi tắt Edit, ✕ chỉ bỏ dòng đó khỏi tin nhắn.
 - **Theme**: màu, spacing, cỡ chữ của cả trang; ghi vào cuối `src/theme.css`, CSS viết tay phía trên được giữ.
 - **Layers**: cây phần tử, bấm để chọn.
 - **Ctrl hoặc Alt + kéo** (Mac: cả Cmd): đổi thứ tự phần tử giữa các phần tử cùng cấp trong cùng tệp; vạch xanh cho biết chỗ sẽ thả.

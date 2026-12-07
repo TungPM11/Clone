@@ -3,7 +3,9 @@
 import type { Chat, Message } from "@v0-sdk/react";
 import { useRef, useState } from "react";
 import { ResizableLayout } from "@/components/layout/resizable-layout";
+import { PendingEdits } from "@/features/visual-edit/components/pending-edits";
 import { useVisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
+import { composeMessage } from "@/features/visual-edit/lib/compose-message";
 import { cn } from "@/lib/utils";
 import { type SentPrompt, useChatSession } from "../hooks/use-chat-session";
 import { usePromptComposer } from "../hooks/use-prompt-composer";
@@ -107,12 +109,20 @@ export function ChatWorkspace({
     onSaved: bumpRevision,
   });
 
-  /** Editing ends first, so the preview can show what the reply builds. */
+  const hasWaiting =
+    edit.notes.length + edit.done.length + edit.changes.length > 0;
+
+  /** The waiting design edits go out with what was typed. */
   const sendPrompt = async (prompt: SentPrompt) => {
-    if (edit.hasChanges) {
-      await edit.close();
+    if (session.isBusy) {
+      return false;
     }
-    return session.send(prompt);
+    const { notes, done, saved } = edit.takeForSend();
+    await saved;
+    return session.send({
+      ...prompt,
+      text: composeMessage(prompt.text, notes, done),
+    });
   };
 
   return (
@@ -137,9 +147,11 @@ export function ChatWorkspace({
           <>
             <ChatConversation session={session} />
             <div className="shrink-0 px-3 pt-1 pb-3">
+              <PendingEdits edit={edit} />
               <PromptComposer
                 composer={composer}
                 onSubmit={sendPrompt}
+                canSendEmpty={hasWaiting}
                 isBusy={session.isBusy}
                 onStop={() => session.stop()}
                 isStopping={session.isStopping}

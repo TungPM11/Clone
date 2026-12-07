@@ -23,7 +23,7 @@ export const emptyState = (hashes: Record<string, string> = {}): EditState => ({
   hashes,
 });
 
-function keyOf(change: Change): string {
+export function changeKey(change: Change): string {
   switch (change.kind) {
     case "style":
       return `style ${change.loc} ${change.property}`;
@@ -48,12 +48,18 @@ function commit(state: EditState, changes: Change[]): EditState {
 }
 
 export function addChange(state: EditState, change: Change): EditState {
-  const key = keyOf(change);
-  const others = state.changes.filter((item) => keyOf(item) !== key);
+  const key = changeKey(change);
+  const others = state.changes.filter((item) => changeKey(item) !== key);
   return others.length >= MAX_CHANGES
     ? state
     : commit(state, [...others, change]);
 }
+
+export const removeChange = (state: EditState, index: number): EditState =>
+  commit(
+    state,
+    state.changes.filter((_, at) => at !== index),
+  );
 
 export function undo(state: EditState): EditState {
   const previous = state.past.at(-1);

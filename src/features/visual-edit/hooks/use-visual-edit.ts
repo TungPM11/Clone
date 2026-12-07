@@ -22,11 +22,21 @@ import {
   previewDeclarations,
   rebase,
   redo,
+  removeChange,
   reset,
   saveState,
   undo,
 } from "../lib/changes";
-import { loadNotes, MAX_NOTES, type Note, saveNotes } from "../lib/notes";
+import { mergeDone, toDone } from "../lib/describe-change";
+import {
+  type Done,
+  loadDone,
+  loadNotes,
+  MAX_NOTES,
+  type Note,
+  saveDone,
+  saveNotes,
+} from "../lib/notes";
 
 export interface ThemeVariable {
   name: string;
@@ -95,6 +105,7 @@ export function useVisualEdit({
   // Saves run one after another, in the order the edits were made.
   const queueRef = useRef(Promise.resolve());
   const [notes, setNotes] = useState<Note[]>([]);
+  const [done, setDone] = useState<Done[]>([]);
   /** The code differs from the build on screen: do not reload under it. */
   const hasChanges = state.changes.length > 0;
   // For what runs after an await, when `state` may be out of date.
@@ -135,6 +146,18 @@ export function useVisualEdit({
     saveNotes(chatId, list);
     sendNotes(list);
   };
+
+  const storeDone = (list: Done[]) => {
+    setDone(list);
+    saveDone(chatId, list);
+  };
+
+  /** The waiting quick edits, with those of the session still open. */
+  const allDone = () =>
+    mergeDone(
+      done,
+      state.changes.map((change) => toDone(change, layers)),
+    );
 
   const store = (next: EditState) => {
     setState(next);
@@ -186,6 +209,7 @@ export function useVisualEdit({
   // Edits left over from before a navigation: bring edit mode back with them.
   useEffect(() => {
     setNotes(loadNotes(chatId));
+    setDone(loadDone(chatId));
     const stored = loadState(chatId);
     if (stored) {
       setState(stored);
@@ -247,6 +271,7 @@ export function useVisualEdit({
     send({ type: "hpt-edit:disable", keep: hasChanges });
     setIsOn(false);
     setSelected(null);
+    storeDone(allDone());
     store(emptyState(state.hashes));
     return hasChanges ? persist(state, state, true) : queueRef.current;
   };
@@ -279,6 +304,20 @@ export function useVisualEdit({
     close,
     connect,
     notes,
+    done,
+    removeDone: (key: string) =>
+      storeDone(done.filter((item) => item.key !== key)),
+    /**
+     * Empties the waiting list into a chat message. Editing ends first when
+     * the code changed, so the preview can show what the reply builds.
+     */
+    takeForSend: () => {
+      const taken = { notes, done: allDone() };
+      const saved = hasChanges ? close() : queueRef.current;
+      storeNotes([]);
+      storeDone([]);
+      return { ...taken, saved };
+    },
     addNote: (element: SelectedElement, comment: string) => {
       if (notes.length >= MAX_NOTES) {
         toast.error("Send or remove some comments first.");
@@ -294,6 +333,13 @@ export function useVisualEdit({
     undo: () => update(undo(state)),
     redo: () => update(redo(state)),
     reset: () => update(reset(state)),
+    removeChange: (index: number) => update(removeChange(state, index)),
+    /** Takes back the open session's quick edits and empties the waiting list. */
+    removeAll: () => {
+      update(reset(state));
+      storeNotes([]);
+      storeDone([]);
+    },
     select: (loc: string, index: number) =>
       send({ type: "hpt-edit:select", loc, index }),
   };
