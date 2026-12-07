@@ -24,6 +24,8 @@ import {
 import { SearchDialog } from "@/features/projects/components/search-dialog";
 import { useProjects } from "@/features/projects/hooks/use-projects";
 import { cn } from "@/lib/utils";
+import { Logo } from "./logo";
+import { SidebarButton } from "./sidebar-button";
 
 const MAX_DRAFTS = 8;
 const MAX_RECENT_PROJECTS = 5;
@@ -135,6 +137,14 @@ export function AppSidebar({
         className,
       )}
     >
+      <div className="flex h-12 shrink-0 items-center justify-between px-3">
+        <Link href="/" aria-label="HPT home">
+          <Logo className="[&>img]:h-8" />
+        </Link>
+        <SidebarButton action="Collapse" className="max-md:hidden" />
+        <SidebarButton action="Close" className="md:hidden" />
+      </div>
+
       <div className="flex gap-px p-2">
         <Button asChild className="flex-1 rounded-r-none">
           <Link href="/">New Chat</Link>

@@ -1,7 +1,5 @@
 "use client";
 
-import { SidebarLeftIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
@@ -17,8 +15,8 @@ import {
 import { ChatSelector } from "@/features/chats/components/chat-selector/chat-selector";
 import { useSearchParamFlag } from "@/hooks/use-search-param-flag";
 import { REPOSITORY_URL } from "@/lib/links";
-import { useSidebarToggle } from "./app-shell";
 import { Logo } from "./logo";
+import { SidebarButton, useSidebar } from "./sidebar-button";
 import { ThemeToggle } from "./theme-toggle";
 
 const AvatarSkeleton = () => <Skeleton className="size-8 rounded-full" />;
@@ -51,7 +49,7 @@ function SignedOutActions() {
 
 export function AppHeader() {
   const { data: session, status } = useSession();
-  const toggleSidebar = useSidebarToggle();
+  const { isCollapsed } = useSidebar();
 
   return (
     <header className="sticky top-0 z-40 shrink-0 border-b bg-background">
@@ -61,24 +59,24 @@ export function AppHeader() {
 
       <div className="flex h-12 items-center justify-between gap-2 px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-1">
-          {status === "authenticated" && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Toggle sidebar"
-              onClick={toggleSidebar}
+          {/* Signed in, the logo lives in the sidebar. */}
+          {status === "authenticated" ? (
+            <>
+              <SidebarButton
+                action="Expand"
+                className={isCollapsed ? undefined : "md:hidden"}
+              />
+              <ChatSelector />
+            </>
+          ) : (
+            <Link
+              href="/"
+              className="shrink-0 rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              aria-label="HPT home"
             >
-              <HugeiconsIcon icon={SidebarLeftIcon} strokeWidth={2} />
-            </Button>
+              <Logo className="[&>img]:h-8" />
+            </Link>
           )}
-          <Link
-            href="/"
-            className="shrink-0 rounded-md p-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            aria-label="HPT home"
-          >
-            <Logo className="[&>img]:h-8" />
-          </Link>
-          {status === "authenticated" && <ChatSelector />}
         </div>
 
         <div className="flex shrink-0 items-center gap-1">

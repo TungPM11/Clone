@@ -1,20 +1,10 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import {
-  createContext,
-  type ReactNode,
-  Suspense,
-  useContext,
-  useState,
-} from "react";
+import { type ReactNode, Suspense, useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { AppSidebar } from "./app-sidebar";
-
-const SidebarToggle = createContext<() => void>(() => undefined);
-
-/** Shows or hides the sidebar (a drawer on narrow screens). */
-export const useSidebarToggle = () => useContext(SidebarToggle);
+import { SidebarContext } from "./sidebar-button";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { status } = useSession();
@@ -28,8 +18,23 @@ export function AppShell({ children }: { children: ReactNode }) {
     }
   };
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const isShortcut =
+        (event.ctrlKey || event.metaKey) &&
+        !(event.shiftKey || event.altKey || event.repeat) &&
+        event.key.toLowerCase() === "b";
+      if (isShortcut) {
+        event.preventDefault();
+        toggle();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
   return (
-    <SidebarToggle.Provider value={toggle}>
+    <SidebarContext.Provider value={{ toggle, isCollapsed }}>
       <div className="flex min-h-dvh">
         {status === "authenticated" && (
           // The sidebar reads the URL, which is only known at request time.
@@ -53,6 +58,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
         <div className="flex min-w-0 flex-1 flex-col">{children}</div>
       </div>
-    </SidebarToggle.Provider>
+    </SidebarContext.Provider>
   );
 }

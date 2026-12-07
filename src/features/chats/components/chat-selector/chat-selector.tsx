@@ -32,10 +32,7 @@ export function ChatSelector() {
   const currentChat = chats.find((chat) => chat.id === currentChatId);
 
   return (
-    <div className="flex min-w-0 items-center gap-1 max-md:hidden">
-      <span aria-hidden="true" className="select-none text-muted-foreground">
-        /
-      </span>
+    <div className="flex min-w-0 items-center gap-1">
       <Select
         value={currentChat?.id ?? ""}
         onValueChange={(chatId) => router.push(`/chats/${chatId}`)}
