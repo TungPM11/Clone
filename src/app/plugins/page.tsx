@@ -19,6 +19,11 @@ function firstPage(kind: PagedSectionKind): CatalogPage {
   return listCatalog(kind, { offset: 0, limit: initialRowsFor(kind) });
 }
 
+/** Skills (5) and Connectors (2) are small: every entry is rendered at once. */
+function allEntries(kind: "skill" | "connector") {
+  return listCatalog(kind, { offset: 0, limit: 100 }).entries;
+}
+
 async function PluginsContent() {
   await requireSessionUserId();
 
@@ -29,6 +34,8 @@ async function PluginsContent() {
         marketplace: firstPage("marketplace"),
         mcp: firstPage("mcp"),
       }}
+      skills={allEntries("skill")}
+      connectors={allEntries("connector")}
     />
   );
 }

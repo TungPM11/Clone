@@ -32,7 +32,8 @@ import { PluginRowList, PluginSection } from "./plugin-section";
 
 export type ConnectHandler = (entry: CatalogEntry) => void;
 
-function rowKey(entry: Pick<CatalogEntry, "kind" | "id">): string {
+/** A row's key across sections (`kind:id`), also used by the dialog guards. */
+export function rowKey(entry: Pick<CatalogEntry, "kind" | "id">): string {
   return `${entry.kind}:${entry.id}`;
 }
 
@@ -65,11 +66,13 @@ export function focusRowAction(
 function RowAction({
   entry,
   state,
+  connectDisabled,
   onConnect,
   onManage,
 }: {
   entry: CatalogEntry;
   state: ConnectionState;
+  connectDisabled?: boolean;
   onConnect?: ConnectHandler;
   onManage?: ConnectHandler;
 }) {
@@ -121,6 +124,7 @@ function RowAction({
       variant="outline"
       size="sm"
       aria-label={`Connect ${entry.name}`}
+      disabled={connectDisabled}
       onClick={onConnect ? () => onConnect(entry) : undefined}
     >
       Connect
@@ -137,11 +141,14 @@ function RowAction({
 export const CatalogRow = memo(function CatalogRow({
   entry,
   state = "none",
+  connectDisabled,
   onConnect,
   onManage,
 }: {
   entry: CatalogEntry;
   state?: ConnectionState;
+  /** Until the user's connections are loaded (a row may already have one). */
+  connectDisabled?: boolean;
   onConnect?: ConnectHandler;
   onManage?: ConnectHandler;
 }) {
@@ -172,6 +179,7 @@ export const CatalogRow = memo(function CatalogRow({
         <RowAction
           entry={entry}
           state={state}
+          connectDisabled={connectDisabled}
           onConnect={onConnect}
           onManage={onManage}
         />
@@ -203,6 +211,7 @@ export function CatalogSection({
   onConnect,
   onManage,
   states,
+  connectDisabled,
   pinned = NO_ENTRIES,
 }: {
   kind: PagedSectionKind;
@@ -215,6 +224,8 @@ export function CatalogSection({
   onManage?: ConnectHandler;
   /** Connection state by entry id, for this section's kind only. */
   states?: ReadonlyMap<string, ConnectionState>;
+  /** Disables "Connect" until the user's connections are loaded. */
+  connectDisabled?: boolean;
   /** Rows above the catalog rows, outside paging (custom MCP servers). */
   pinned?: readonly CatalogEntry[];
 }) {
@@ -281,6 +292,7 @@ export function CatalogSection({
             key={entry.id}
             entry={entry}
             state={states?.get(entry.id) ?? "none"}
+            connectDisabled={connectDisabled}
             onConnect={onConnect}
             onManage={onManage}
           />

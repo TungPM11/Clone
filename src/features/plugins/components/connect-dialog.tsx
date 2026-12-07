@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,10 +14,11 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
+import { useGuardedDialog } from "../hooks/use-guarded-dialog";
 import { validateHttpsUrl, validateSecret } from "../lib/connection-state";
 import { putConnection } from "../lib/plugins-api";
 import type { CatalogEntry, GenericConnectionKind } from "../lib/types";
-import { focusRowAction } from "./catalog-section";
+import { focusRowAction, rowKey } from "./catalog-section";
 import {
   FormErrorAlert,
   readableError,
@@ -53,7 +54,9 @@ export function baseUrlError(value: string): string | null {
  * one write-only secret plus, for integrations and Marketplace entries, an
  * optional https base URL. The secret exists only in this component's state;
  * it is cleared after a successful save and dropped when the dialog closes
- * (the content unmounts).
+ * (the content unmounts). While saving, the inputs are read-only and the
+ * owning dialog ignores close requests (`onBusyChange`); after a failure the
+ * focus goes back to the credential input.
  */
 export function CredentialForm({
   entry,
@@ -63,16 +66,20 @@ export function CredentialForm({
   autoFocus,
   onSaved,
   onCancel,
+  onBusyChange,
 }: {
   entry: ConnectableEntry;
   initialBaseUrl?: string;
   submitLabel: string;
   successMessage: string;
   autoFocus?: boolean;
-  onSaved: () => void;
+  /** Called with the saved entry's row key. */
+  onSaved: (key: string) => void;
   onCancel: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { mutate } = useConnections();
+  const secretRef = useRef<HTMLInputElement>(null);
   const [secret, setSecret] = useState("");
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
   const [submitting, setSubmitting] = useState(false);
@@ -89,6 +96,7 @@ export function CredentialForm({
       return;
     }
     setSubmitting(true);
+    onBusyChange?.(true);
     setServerError(null);
     try {
       const trimmedUrl = baseUrl.trim();
@@ -101,12 +109,14 @@ export function CredentialForm({
       setSecret("");
       toast.success(successMessage);
       mutate();
-      onSaved();
+      onSaved(rowKey(entry));
     } catch (error) {
       // Only the server's readable message; the typed secret stays in the input.
       setServerError(readableError(error, "Failed to save the connection"));
+      requestAnimationFrame(() => secretRef.current?.focus());
     } finally {
       setSubmitting(false);
+      onBusyChange?.(false);
     }
   };
 
@@ -117,8 +127,9 @@ export function CredentialForm({
           value={secret}
           onChange={setSecret}
           error={secretError}
-          disabled={submitting}
+          readOnly={submitting}
           autoFocus={autoFocus}
+          inputRef={secretRef}
         />
         {withBaseUrl && (
           <TextField
@@ -128,7 +139,7 @@ export function CredentialForm({
             value={baseUrl}
             onChange={setBaseUrl}
             error={urlError}
-            disabled={submitting}
+            readOnly={submitting}
             placeholder="https://api.example.com"
           />
         )}
@@ -161,13 +172,18 @@ export function ConnectDialog({
   entry,
   open,
   onOpenChange,
+  onSaved,
 }: {
   entry: ConnectableEntry | null;
   open: boolean;
+  /** User closes (Escape, overlay, Cancel); ignored while saving. */
   onOpenChange: (open: boolean) => void;
+  /** A save finished for the entry with this row key. */
+  onSaved: (key: string) => void;
 }) {
+  const dialog = useGuardedDialog(onOpenChange);
   return (
-    <Dialog open={open && entry !== null} onOpenChange={onOpenChange}>
+    <Dialog open={open && entry !== null} onOpenChange={dialog.onOpenChange}>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
         onCloseAutoFocus={(event) => {
@@ -191,13 +207,14 @@ export function ConnectDialog({
               </div>
             </DialogHeader>
             <CredentialForm
-              key={`${entry.kind}:${entry.id}`}
+              key={rowKey(entry)}
               entry={entry}
               submitLabel="Save"
               successMessage={`Connected ${entry.name}`}
               autoFocus
-              onSaved={() => onOpenChange(false)}
-              onCancel={() => onOpenChange(false)}
+              onSaved={onSaved}
+              onCancel={() => dialog.onOpenChange(false)}
+              onBusyChange={dialog.setBusy}
             />
           </>
         )}

@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,6 +14,7 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
+import { useGuardedDialog } from "../hooks/use-guarded-dialog";
 import {
   validateHeaderName,
   validateHttpsUrl,
@@ -46,8 +47,18 @@ export function customMcpErrors(values: {
   };
 }
 
-function CustomMcpForm({ onDone }: { onDone: () => void }) {
+function CustomMcpForm({
+  onSaved,
+  onCancel,
+  onBusyChange,
+}: {
+  onSaved: () => void;
+  onCancel: () => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
   const { mutate } = useConnections();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const secretRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [headerName, setHeaderName] = useState("");
@@ -64,6 +75,7 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
       return;
     }
     setSubmitting(true);
+    onBusyChange(true);
     setServerError(null);
     try {
       const connection = await createCustomMcp({
@@ -75,12 +87,15 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
       setSecret("");
       toast.success(`Connected ${connection.name}`);
       mutate();
-      onDone();
+      onSaved();
     } catch (error) {
       // 409 (20 servers), 429 (rate limit) and 400 come back readable.
       setServerError(readableError(error, "Failed to add the MCP server"));
+      const target = secret ? secretRef : nameRef;
+      requestAnimationFrame(() => target.current?.focus());
     } finally {
       setSubmitting(false);
+      onBusyChange(false);
     }
   };
 
@@ -92,9 +107,10 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
           value={name}
           onChange={setName}
           error={errors.name}
-          disabled={submitting}
+          readOnly={submitting}
           placeholder="My MCP server"
           autoFocus
+          inputRef={nameRef}
         />
         <TextField
           label="Server URL"
@@ -103,7 +119,7 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
           value={url}
           onChange={setUrl}
           error={errors.url}
-          disabled={submitting}
+          readOnly={submitting}
           placeholder="https://mcp.example.com/mcp"
         />
         <TextField
@@ -111,7 +127,7 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
           value={headerName}
           onChange={setHeaderName}
           error={errors.headerName}
-          disabled={submitting}
+          readOnly={submitting}
           placeholder="Authorization"
           description="Sent with the secret below as the value."
           showErrorWhenFilled
@@ -121,7 +137,8 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
           value={secret}
           onChange={setSecret}
           error={errors.secret}
-          disabled={submitting}
+          readOnly={submitting}
+          inputRef={secretRef}
           description={SECRET_HINT}
           flagEmpty={headerName !== ""}
         />
@@ -131,7 +148,7 @@ function CustomMcpForm({ onDone }: { onDone: () => void }) {
         <Button
           type="button"
           variant="outline"
-          onClick={onDone}
+          onClick={onCancel}
           disabled={submitting}
         >
           Cancel
@@ -157,8 +174,9 @@ export function CustomMcpDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const dialog = useGuardedDialog(onOpenChange);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={dialog.onOpenChange}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Connect custom MCP server</DialogTitle>
@@ -167,7 +185,11 @@ export function CustomMcpDialog({
             agent tools; nothing connects to it yet.
           </DialogDescription>
         </DialogHeader>
-        <CustomMcpForm onDone={() => onOpenChange(false)} />
+        <CustomMcpForm
+          onSaved={() => onOpenChange(false)}
+          onCancel={() => dialog.onOpenChange(false)}
+          onBusyChange={dialog.setBusy}
+        />
       </DialogContent>
     </Dialog>
   );

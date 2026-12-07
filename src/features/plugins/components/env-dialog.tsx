@@ -1,0 +1,433 @@
+"use client";
+
+import { type FormEvent, useId, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { useEnvVars } from "../hooks/use-env-vars";
+import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  envScreenFor,
+  MAX_ENV_VARS,
+  NPM_VARIABLES,
+  splitEnvVars,
+  validateEnvName,
+  validateEnvValue,
+} from "../lib/env-screens";
+import { deleteEnvVar, putEnvVar } from "../lib/plugins-api";
+import type { PublicEnvVar } from "../lib/types";
+import { ConfirmActionButton } from "./confirm-action";
+import {
+  FormErrorAlert,
+  NO_AUTOFILL_PROPS,
+  readableError,
+  SecretField,
+  TextField,
+} from "./connection-fields";
+import { LoadError } from "./load-error";
+import { formatDate } from "./skill-dialogs";
+
+export type EnvScreen = "npm" | "general";
+
+const VALUE_HINT = "Encrypted at rest, never shown again";
+
+/** NPM_RC is a multi-line file: a textarea with the same no-autofill opt-outs. */
+function SecretTextareaField({
+  label,
+  value,
+  onChange,
+  error,
+  readOnly,
+  autoFocus,
+  inputRef,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: string | null;
+  readOnly?: boolean;
+  autoFocus?: boolean;
+  inputRef?: React.Ref<HTMLTextAreaElement>;
+}) {
+  const id = useId();
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Textarea
+        ref={inputRef}
+        id={id}
+        name="plugin-env-value"
+        rows={5}
+        value={value}
+        readOnly={readOnly}
+        autoFocus={autoFocus}
+        placeholder="//registry.npmjs.org/:_authToken=..."
+        className="field-sizing-fixed max-h-60 resize-y font-mono"
+        {...NO_AUTOFILL_PROPS}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${id}-description${error ? ` ${id}-error` : ""}`}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <FieldDescription id={`${id}-description`}>{VALUE_HINT}</FieldDescription>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+}
+
+/** The Add form's name check: valid, not an npm name, not taken. */
+function newNameError(name: string, taken: readonly string[]): string | null {
+  const error = validateEnvName(name);
+  if (error) {
+    return error;
+  }
+  if (envScreenFor(name) === "npm") {
+    return "Manage NPM_TOKEN and NPM_RC from the npm row";
+  }
+  return taken.includes(name) ? "This variable exists: use Replace" : null;
+}
+
+/**
+ * Sets one variable's value. With `fixedName` the name is given (Replace,
+ * npm); otherwise a name field is shown (Add variable). The value is
+ * write-only: it starts empty, lives only in this form's state and is
+ * cleared after saving.
+ */
+function EnvValueForm({
+  fixedName,
+  multiline,
+  submitLabel,
+  takenNames,
+  onSaved,
+  onCancel,
+  onBusyChange,
+}: {
+  fixedName?: string;
+  multiline?: boolean;
+  submitLabel: string;
+  /** Names the Add form must not reuse (they belong elsewhere or exist). */
+  takenNames?: readonly string[];
+  onSaved: () => void;
+  onCancel?: () => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
+  const { mutate } = useEnvVars();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const valueInputRef = useRef<HTMLInputElement>(null);
+  const valueAreaRef = useRef<HTMLTextAreaElement>(null);
+  const [name, setName] = useState("");
+  const [value, setValue] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  const target = fixedName ?? name;
+  const nameError = fixedName ? null : newNameError(name, takenNames ?? []);
+  const valueError = validateEnvValue(value);
+  const invalid = nameError !== null || valueError !== null;
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (invalid || submitting) {
+      return;
+    }
+    setSubmitting(true);
+    onBusyChange(true);
+    setServerError(null);
+    try {
+      await putEnvVar(target, value);
+      setValue("");
+      setName("");
+      toast.success(`Saved ${target}`);
+      await mutate();
+      onSaved();
+    } catch (error) {
+      setServerError(readableError(error, "Failed to save the variable"));
+      requestAnimationFrame(() =>
+        (fixedName
+          ? (valueAreaRef.current ?? valueInputRef.current)
+          : nameRef.current
+        )?.focus(),
+      );
+    } finally {
+      setSubmitting(false);
+      onBusyChange(false);
+    }
+  };
+
+  const valueLabel = fixedName ? `New value for ${fixedName}` : "Value";
+
+  return (
+    <form onSubmit={submit} noValidate className="grid gap-3">
+      <FieldGroup className="gap-3">
+        {!fixedName && (
+          <TextField
+            label="Name"
+            value={name}
+            onChange={setName}
+            error={nameError}
+            readOnly={submitting}
+            placeholder="API_BASE_URL"
+            inputRef={nameRef}
+            showErrorWhenFilled
+          />
+        )}
+        {multiline ? (
+          <SecretTextareaField
+            label={valueLabel}
+            value={value}
+            onChange={setValue}
+            error={valueError}
+            readOnly={submitting}
+            autoFocus
+            inputRef={valueAreaRef}
+          />
+        ) : (
+          <SecretField
+            label={valueLabel}
+            name="plugin-env-value"
+            value={value}
+            onChange={setValue}
+            error={valueError}
+            readOnly={submitting}
+            autoFocus={Boolean(fixedName)}
+            inputRef={valueInputRef}
+            placeholder="Value (may be empty)"
+            description={VALUE_HINT}
+          />
+        )}
+      </FieldGroup>
+      <FormErrorAlert message={serverError} />
+      <div className="flex justify-end gap-2">
+        {onCancel && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onCancel}
+            disabled={submitting}
+          >
+            Cancel
+          </Button>
+        )}
+        <Button
+          type="submit"
+          size="sm"
+          disabled={invalid || submitting}
+          aria-busy={submitting || undefined}
+        >
+          {submitting && <Spinner data-icon="inline-start" />}
+          {submitLabel}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** One variable: name, masked state, date, Replace/Set and Delete. */
+function EnvVarRow({
+  name,
+  variable,
+  multiline,
+  editing,
+  onEdit,
+  onBusyChange,
+}: {
+  name: string;
+  variable: PublicEnvVar | undefined;
+  multiline?: boolean;
+  editing: boolean;
+  onEdit: (name: string | null) => void;
+  onBusyChange: (busy: boolean) => void;
+}) {
+  const { mutate } = useEnvVars();
+  return (
+    <li className="grid gap-2 py-3" data-env-name={name}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div className="grid min-w-0 flex-1 gap-0.5">
+          <span className="truncate font-medium font-mono text-xs">{name}</span>
+          <span className="text-muted-foreground text-xs">
+            {variable ? (
+              <>
+                <span aria-hidden="true">{variable.masked}</span>
+                <span className="sr-only">Value hidden</span>
+                {" · "}Updated {formatDate(variable.updatedAt)}
+              </>
+            ) : (
+              "Not set"
+            )}
+          </span>
+        </div>
+        {!editing && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-env-action=""
+            aria-label={`${variable ? "Replace" : "Set"} ${name}`}
+            onClick={() => onEdit(name)}
+          >
+            {variable ? "Replace" : "Set"}
+          </Button>
+        )}
+        {variable && !editing && (
+          <ConfirmActionButton
+            label="Delete"
+            size="sm"
+            ariaLabel={`Delete ${name}`}
+            title={`Delete ${name}?`}
+            description="The stored value is deleted. This cannot be undone."
+            fallbackError="Failed to delete the variable"
+            onBusyChange={onBusyChange}
+            action={async () => {
+              await deleteEnvVar(name);
+              toast.success(`Deleted ${name}`);
+              await mutate();
+            }}
+          />
+        )}
+      </div>
+      {editing && (
+        <EnvValueForm
+          key={name}
+          fixedName={name}
+          multiline={multiline}
+          submitLabel="Save"
+          onSaved={() => onEdit(null)}
+          onCancel={() => onEdit(null)}
+          onBusyChange={onBusyChange}
+        />
+      )}
+    </li>
+  );
+}
+
+/**
+ * "Manage npm" (exactly NPM_TOKEN and NPM_RC) and "Manage Environment
+ * Variables" (every other variable, plus "Add variable"). Values are never
+ * shown: set variables read `********`.
+ */
+export function EnvDialog({
+  screen,
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+}: {
+  screen: EnvScreen;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
+  const { variables, loaded, error, isValidating, mutate } = useEnvVars();
+  const dialog = useGuardedDialog(onOpenChange);
+  const [editing, setEditing] = useState<string | null>(null);
+  const { npm, general } = splitEnvVars(variables);
+  const atLimit = variables.length >= MAX_ENV_VARS;
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        dialog.onOpenChange(next);
+        if (!(next || dialog.busy)) {
+          setEditing(null);
+        }
+      }}
+    >
+      <DialogContent
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {screen === "npm" ? "Manage npm" : "Manage Environment Variables"}
+          </DialogTitle>
+          <DialogDescription>
+            {screen === "npm"
+              ? "A shared NPM_TOKEN or NPM_RC to install private packages. Not applied to builds yet (the sandbox has no network)."
+              : "Variables saved for upcoming features. Values are encrypted and never shown again."}
+          </DialogDescription>
+        </DialogHeader>
+        {error && (
+          <LoadError
+            message={`${error.message}. Your variables could not be loaded.`}
+            retrying={isValidating}
+            onRetry={() => mutate()}
+          />
+        )}
+        {!(loaded || error) && (
+          <p className="flex items-center gap-2 text-muted-foreground text-xs">
+            <Spinner /> Loading variables
+          </p>
+        )}
+        {loaded && screen === "npm" && (
+          <ul className="divide-y">
+            {NPM_VARIABLES.map((name) => (
+              <EnvVarRow
+                key={name}
+                name={name}
+                variable={npm.find((v) => v.name === name)}
+                multiline={name === "NPM_RC"}
+                editing={editing === name}
+                onEdit={setEditing}
+                onBusyChange={dialog.setBusy}
+              />
+            ))}
+          </ul>
+        )}
+        {loaded && screen === "general" && (
+          <>
+            {general.length === 0 ? (
+              <p className="text-muted-foreground text-xs">No variables yet.</p>
+            ) : (
+              <ul className="divide-y">
+                {general.map((variable) => (
+                  <EnvVarRow
+                    key={variable.name}
+                    name={variable.name}
+                    variable={variable}
+                    editing={editing === variable.name}
+                    onEdit={setEditing}
+                    onBusyChange={dialog.setBusy}
+                  />
+                ))}
+              </ul>
+            )}
+            <Separator />
+            <section aria-labelledby="env-add-heading" className="grid gap-3">
+              <h3 id="env-add-heading" className="font-medium text-xs">
+                Add variable
+              </h3>
+              {atLimit ? (
+                <p className="text-muted-foreground text-xs">
+                  You can store up to {MAX_ENV_VARS} variables.
+                </p>
+              ) : (
+                <EnvValueForm
+                  submitLabel="Add"
+                  takenNames={general.map((v) => v.name)}
+                  onSaved={() => undefined}
+                  onBusyChange={dialog.setBusy}
+                />
+              )}
+            </section>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

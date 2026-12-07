@@ -2,7 +2,7 @@
 
 import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useId, useState } from "react";
+import { type Ref, useId, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   Field,
@@ -16,10 +16,26 @@ import { Input } from "@/components/ui/input";
  * Shared fields for the connection dialogs. A field shows its error once it
  * was left (blur) or once it holds a value; the error is announced
  * (`role="alert"` on FieldError) and tied to the input with
- * `aria-describedby`.
+ * `aria-describedby`. While a form submits, its inputs are `readOnly` (not
+ * `disabled`) so the focused input keeps the focus.
  */
 
 export const SECRET_HINT = "Encrypted at rest, never shown again";
+
+/**
+ * Opt-outs for write-only inputs: no autocomplete, autocorrect or spell
+ * check, and password managers told not to offer or save the value.
+ */
+export const NO_AUTOFILL_PROPS = {
+  autoComplete: "off",
+  autoCapitalize: "off",
+  autoCorrect: "off",
+  spellCheck: false,
+  "data-lpignore": "true",
+  "data-1p-ignore": "true",
+  "data-bwignore": "true",
+  "data-form-type": "other",
+} as const;
 
 /** Server errors arrive as readable messages through `requestJson`. */
 export function readableError(error: unknown, fallback: string): string {
@@ -43,9 +59,11 @@ export function TextField({
   description,
   placeholder,
   disabled,
+  readOnly,
   type = "text",
   inputMode,
   autoFocus,
+  inputRef,
   showErrorWhenFilled = false,
 }: {
   label: string;
@@ -56,9 +74,12 @@ export function TextField({
   description?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Set while submitting: the value is frozen but the input keeps focus. */
+  readOnly?: boolean;
   type?: "text" | "url";
   inputMode?: "text" | "url";
   autoFocus?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
   /** Show the error as soon as the field holds a value (not only on blur). */
   showErrorWhenFilled?: boolean;
 }) {
@@ -78,12 +99,14 @@ export function TextField({
     <Field data-invalid={visibleError ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
+        ref={inputRef}
         id={id}
         type={type}
         inputMode={inputMode}
         value={value}
         placeholder={placeholder}
         disabled={disabled}
+        readOnly={readOnly}
         autoFocus={autoFocus}
         autoComplete="off"
         spellCheck={false}
@@ -115,7 +138,10 @@ export function SecretField({
   onChange,
   error,
   disabled,
+  readOnly,
   autoFocus,
+  inputRef,
+  name = "plugin-credential",
   description = SECRET_HINT,
   placeholder = "API key or token",
   flagEmpty = false,
@@ -125,7 +151,11 @@ export function SecretField({
   onChange: (value: string) => void;
   error: string | null;
   disabled?: boolean;
+  /** Set while submitting: the value is frozen but the input keeps focus. */
+  readOnly?: boolean;
   autoFocus?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+  name?: string;
   description?: string;
   placeholder?: string;
   /** Also flag an empty value once the field was left. */
@@ -145,21 +175,16 @@ export function SecretField({
     <Field data-invalid={visibleError ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
+        ref={inputRef}
         id={id}
-        name="plugin-credential"
+        name={name}
         type="password"
         value={value}
         placeholder={placeholder}
         disabled={disabled}
+        readOnly={readOnly}
         autoFocus={autoFocus}
-        autoComplete="off"
-        autoCapitalize="off"
-        autoCorrect="off"
-        spellCheck={false}
-        data-lpignore="true"
-        data-1p-ignore="true"
-        data-bwignore="true"
-        data-form-type="other"
+        {...NO_AUTOFILL_PROPS}
         aria-invalid={visibleError ? true : undefined}
         aria-describedby={describedBy}
         onChange={(event) => onChange(event.target.value)}

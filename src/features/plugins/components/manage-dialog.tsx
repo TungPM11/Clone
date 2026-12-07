@@ -26,10 +26,11 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
+import { useGuardedDialog } from "../hooks/use-guarded-dialog";
 import { isCustomMcpId } from "../lib/connection-state";
 import { deleteConnection } from "../lib/plugins-api";
 import type { PublicConnection } from "../lib/types";
-import { focusRowAction } from "./catalog-section";
+import { focusRowAction, rowKey } from "./catalog-section";
 import { type ConnectableEntry, CredentialForm } from "./connect-dialog";
 import { FormErrorAlert, readableError } from "./connection-fields";
 import { PluginLogo } from "./plugin-logo";
@@ -100,9 +101,12 @@ function ConfigSummary({
 function DisconnectButton({
   entry,
   onDisconnected,
+  onBusyChange,
 }: {
   entry: ConnectableEntry;
-  onDisconnected: () => void;
+  /** Called with the disconnected entry's row key. */
+  onDisconnected: (key: string) => void;
+  onBusyChange: (busy: boolean) => void;
 }) {
   const { mutate } = useConnections();
   const [open, setOpen] = useState(false);
@@ -111,7 +115,11 @@ function DisconnectButton({
   const custom = isCustomMcpId(entry.id);
 
   const disconnect = async () => {
+    if (pending) {
+      return;
+    }
     setPending(true);
+    onBusyChange(true);
     setError(null);
     try {
       await deleteConnection(entry.kind, entry.id);
@@ -120,11 +128,12 @@ function DisconnectButton({
       );
       setOpen(false);
       mutate();
-      onDisconnected();
+      onDisconnected(rowKey(entry));
     } catch (caught) {
       setError(readableError(caught, "Failed to delete the connection"));
     } finally {
       setPending(false);
+      onBusyChange(false);
     }
   };
 
@@ -184,18 +193,22 @@ export function ManageDialog({
   connection,
   open,
   onOpenChange,
+  onDone,
 }: {
   entry: ConnectableEntry | null;
   connection: PublicConnection | undefined;
   open: boolean;
+  /** User closes (Escape, overlay, Cancel); ignored while a request runs. */
   onOpenChange: (open: boolean) => void;
+  /** A save or disconnect finished for the entry with this row key. */
+  onDone: (key: string) => void;
 }) {
-  const close = () => onOpenChange(false);
+  const dialog = useGuardedDialog(onOpenChange);
   const replaceHeadingId = useId();
   return (
     <Dialog
       open={open && entry !== null && connection !== undefined}
-      onOpenChange={onOpenChange}
+      onOpenChange={dialog.onOpenChange}
     >
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
@@ -232,7 +245,7 @@ export function ManageDialog({
                 Replace credential
               </h3>
               <CredentialForm
-                key={`${entry.kind}:${entry.id}`}
+                key={rowKey(entry)}
                 entry={entry}
                 initialBaseUrl={
                   isCustomMcpId(entry.id)
@@ -242,8 +255,9 @@ export function ManageDialog({
                 submitLabel="Save"
                 successMessage={`Updated ${entry.name}`}
                 autoFocus={connection.status === "unreadable"}
-                onSaved={close}
-                onCancel={close}
+                onSaved={onDone}
+                onCancel={() => dialog.onOpenChange(false)}
+                onBusyChange={dialog.setBusy}
               />
             </section>
             <Separator />
@@ -253,7 +267,11 @@ export function ManageDialog({
                   ? "Remove this custom server."
                   : "Remove the stored credential."}
               </p>
-              <DisconnectButton entry={entry} onDisconnected={close} />
+              <DisconnectButton
+                entry={entry}
+                onDisconnected={onDone}
+                onBusyChange={dialog.setBusy}
+              />
             </div>
           </>
         )}

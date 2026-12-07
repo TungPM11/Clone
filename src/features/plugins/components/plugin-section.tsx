@@ -1,11 +1,5 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { ItemGroup } from "@/components/ui/item";
 
 /** A Plugins page section: heading (with an optional action) and content. */
@@ -57,27 +51,5 @@ export function PluginRowList({
     >
       <ItemGroup className="gap-0 divide-y">{children}</ItemGroup>
     </div>
-  );
-}
-
-/** Stand-in for a section a later step of the plugins work fills in. */
-export function PlaceholderSection({
-  id,
-  title,
-  hidden,
-}: {
-  id: string;
-  title: string;
-  hidden?: boolean;
-}) {
-  return (
-    <PluginSection id={id} title={title} hidden={hidden}>
-      <Empty className="rounded-xl border border-dashed py-8">
-        <EmptyHeader>
-          <EmptyTitle>{title}</EmptyTitle>
-          <EmptyDescription>Coming in the next step</EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    </PluginSection>
   );
 }

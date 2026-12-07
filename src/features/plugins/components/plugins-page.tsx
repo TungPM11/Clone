@@ -10,17 +10,21 @@ import {
   customMcpEntries,
   findConnection,
 } from "../lib/connection-state";
+import { closeIfCurrent } from "../lib/dialog-guard";
 import type { PagedSectionKind } from "../lib/pagination";
 import type { CatalogEntry, CatalogPage } from "../lib/types";
-import { CatalogSection } from "./catalog-section";
+import { CatalogSection, rowKey } from "./catalog-section";
 import {
   type ConnectableEntry,
   ConnectDialog,
   isConnectable,
 } from "./connect-dialog";
+import { ConnectorsSection } from "./connectors-section";
 import { CustomMcpDialog } from "./custom-mcp-dialog";
+import { EnvSection } from "./env-section";
+import { LoadError } from "./load-error";
 import { ManageDialog } from "./manage-dialog";
-import { PlaceholderSection } from "./plugin-section";
+import { SkillsSection } from "./skills-section";
 
 export type PluginsFilter =
   | "all"
@@ -49,14 +53,18 @@ function isShown(section: SectionKey, filter: PluginsFilter): boolean {
 export interface PluginsPageProps {
   /** First page of each paged catalog section, rendered on the server. */
   initial: Record<PagedSectionKind, CatalogPage>;
+  /** All skill (5) and connector (2) catalog entries. */
+  skills: readonly CatalogEntry[];
+  connectors: readonly CatalogEntry[];
 }
 
 interface DialogTarget {
   entry: ConnectableEntry | null;
+  key: string | null;
   open: boolean;
 }
 
-const CLOSED: DialogTarget = { entry: null, open: false };
+const CLOSED: DialogTarget = { entry: null, key: null, open: false };
 
 /**
  * One Connect and one Manage dialog for the whole page, driven by the
@@ -68,13 +76,20 @@ function useDialogTarget() {
   const [target, setTarget] = useState<DialogTarget>(CLOSED);
   const show = useCallback((entry: CatalogEntry) => {
     if (isConnectable(entry)) {
-      setTarget({ entry, open: true });
+      setTarget({ entry, key: rowKey(entry), open: true });
     }
   }, []);
+  /** User closes (the dialog already ignores them while saving). */
   const setOpen = useCallback((open: boolean) => {
-    setTarget((current) => ({ ...current, open }));
+    setTarget((current) =>
+      open ? { ...current, open } : closeIfCurrent(current, undefined),
+    );
   }, []);
-  return { target, show, setOpen };
+  /** A request finished: closes only if the dialog still shows that entry. */
+  const done = useCallback((key: string) => {
+    setTarget((current) => closeIfCurrent(current, key));
+  }, []);
+  return { target, show, setOpen, done };
 }
 
 /**
@@ -83,9 +98,17 @@ function useDialogTarget() {
  * Variables). Sections a filter hides stay mounted (`hidden`) so their loaded
  * rows and expanded state survive switching tabs.
  */
-export function PluginsPage({ initial }: PluginsPageProps) {
+export function PluginsPage({ initial, skills, connectors }: PluginsPageProps) {
   const [filter, setFilter] = useState<PluginsFilter>("all");
-  const { connections } = useConnections();
+  const {
+    connections,
+    loaded,
+    error: connectionsError,
+    isValidating,
+    mutate: reloadConnections,
+  } = useConnections();
+  // Until the connections are loaded, a row may already hold a credential.
+  const connectDisabled = !loaded;
   const connect = useDialogTarget();
   const manage = useDialogTarget();
   const [customOpen, setCustomOpen] = useState(false);
@@ -128,32 +151,37 @@ export function PluginsPage({ initial }: PluginsPageProps) {
         })}
       </fieldset>
 
+      {connectionsError && (
+        <LoadError
+          message={`${connectionsError.message}. Your connections could not be loaded, so Connect is unavailable.`}
+          retrying={isValidating}
+          onRetry={() => reloadConnections()}
+        />
+      )}
+
       <CatalogSection
         kind="integration"
         title="Vercel Connect"
         initial={initial.integration}
         hidden={!isShown("integration", filter)}
         states={states.integration}
+        connectDisabled={connectDisabled}
         onConnect={connect.show}
         onManage={manage.show}
       />
-      <PlaceholderSection
-        id="plugins-skill"
-        title="Skills"
-        hidden={!isShown("skill", filter)}
-      />
+      <SkillsSection entries={skills} hidden={!isShown("skill", filter)} />
       <CatalogSection
         kind="marketplace"
         title="Marketplace"
         initial={initial.marketplace}
         hidden={!isShown("marketplace", filter)}
         states={states.marketplace}
+        connectDisabled={connectDisabled}
         onConnect={connect.show}
         onManage={manage.show}
       />
-      <PlaceholderSection
-        id="plugins-connector"
-        title="Connectors"
+      <ConnectorsSection
+        entries={connectors}
         hidden={!isShown("connector", filter)}
       />
       <CatalogSection
@@ -162,6 +190,7 @@ export function PluginsPage({ initial }: PluginsPageProps) {
         initial={initial.mcp}
         hidden={!isShown("mcp", filter)}
         states={states.mcp}
+        connectDisabled={connectDisabled}
         pinned={customServers}
         onConnect={connect.show}
         onManage={manage.show}
@@ -181,22 +210,20 @@ export function PluginsPage({ initial }: PluginsPageProps) {
           </Button>
         }
       />
-      <PlaceholderSection
-        id="plugins-env"
-        title="Environment Variables"
-        hidden={!isShown("env", filter)}
-      />
+      <EnvSection hidden={!isShown("env", filter)} />
 
       <ConnectDialog
         entry={connect.target.entry}
         open={connect.target.open}
         onOpenChange={connect.setOpen}
+        onSaved={connect.done}
       />
       <ManageDialog
         entry={manage.target.entry}
         connection={managed}
         open={manage.target.open}
         onOpenChange={manage.setOpen}
+        onDone={manage.done}
       />
       <CustomMcpDialog open={customOpen} onOpenChange={setCustomOpen} />
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { BookOpen01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { cn } from "cn";
 import { useState } from "react";
 import type { CatalogEntry } from "../lib/types";
@@ -87,4 +89,27 @@ export function PluginLogo({
       )}
     </div>
   );
+}
+
+/** A built-in icon in the same bordered square as a logo (decorative). */
+export function IconTile({
+  icon,
+  className,
+}: {
+  icon: IconSvgElement;
+  className?: string;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(frameClass, "text-muted-foreground", className)}
+    >
+      <HugeiconsIcon icon={icon} strokeWidth={1.75} className="size-5" />
+    </div>
+  );
+}
+
+/** The book icon of skill rows and dialogs. */
+export function SkillIcon({ className }: { className?: string }) {
+  return <IconTile icon={BookOpen01Icon} className={className} />;
 }
