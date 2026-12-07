@@ -24,7 +24,7 @@ Tệp tiến độ của trang Plugins được viết trước khi merge; trạ
 
 ## 3. Việc còn lại
 
-Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (đã push, chưa tạo PR, chưa merge; CI chỉ chạy khi có PR).
+Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (chưa tạo PR, chưa merge; CI chỉ chạy khi có PR).
 
 1. **Dự án 2, gợi ý dịch vụ trong chat.** HPT đọc yêu cầu và hiện thẻ gợi ý **trước khi** tạo trang; thẻ lưu theo tin nhắn; hộp thoại Connect nằm trong chat; đăng nhập qua OAuth của chính dịch vụ. Bước sau mới cho trang được tạo gọi dịch vụ trực tiếp từ trình duyệt.
 2. **Dự án 3, mô hình gọi công cụ qua MCP.** Lệnh chỉ đọc chạy tự động; lệnh tạo/sửa/xóa phải được duyệt; bật công cụ theo khả năng khai báo của mô hình.
