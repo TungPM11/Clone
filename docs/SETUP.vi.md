@@ -161,7 +161,7 @@ npx -y pnpm@10.34.9 db:migrate
 npx -y pnpm@10.34.9 sandbox:image
 ```
 
-Kiểm tra ảnh đã có (phải thấy thẻ `1`):
+Kiểm tra ảnh đã có (phải thấy thẻ `2`):
 
 ```powershell
 docker images hpt-sandbox
@@ -228,7 +228,7 @@ Mỗi lần `git commit`, công cụ Husky tự chạy Biome để định dạn
 
 **Cổng đang bận** (`Port 3000 is in use`). Tắt chương trình dev khác đang chạy, hoặc xem ai dùng cổng: `netstat -ano | findstr :3000`. Cổng 5433 bận thì có container Postgres khác; xem `docker ps`.
 
-**Thiếu ảnh sandbox** (khung xem trước báo thiếu ảnh hoặc build lỗi ngay lập tức). Chạy `npx -y pnpm@10.34.9 sandbox:image` rồi kiểm tra `docker images hpt-sandbox` có thẻ `1`.
+**Thiếu ảnh sandbox** (khung xem trước báo thiếu ảnh hoặc build lỗi ngay lập tức). Chạy `npx -y pnpm@10.34.9 sandbox:image` rồi kiểm tra `docker images hpt-sandbox` có thẻ `2`.
 
 **`pnpm` báo file khóa không hợp lệ.** Bạn đang dùng pnpm 12. Chạy lại bằng `npx -y pnpm@10.34.9 ...` như trong tài liệu.
 

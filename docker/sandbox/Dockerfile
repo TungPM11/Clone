@@ -15,7 +15,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts && npm cache clean --force
 
-COPY index.html vite.config.ts tsconfig.json ./
+COPY index.html vite.config.ts hpt-loc.mjs tsconfig.json ./
 COPY src ./src
 
 # Template files and node_modules stay root-owned (read-only for the build).

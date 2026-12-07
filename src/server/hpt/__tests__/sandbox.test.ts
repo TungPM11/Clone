@@ -401,7 +401,7 @@ describe("buildProject (fake docker)", () => {
     const { run } = fakeDocker({
       create: async () => ({
         code: 1,
-        stderr: "Error response from daemon: No such image: hpt-sandbox:1",
+        stderr: "Error response from daemon: No such image: hpt-sandbox:2",
       }),
     });
     const result = await buildProject(CHAT_ID, HELLO, { run, buildsDir });

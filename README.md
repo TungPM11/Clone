@@ -103,7 +103,7 @@ flowchart LR
 
 1. The route handler sends the system prompt, recent messages and the current files to the model and streams its reply to the browser.
 2. Fenced blocks starting with `// file: <path>` are parsed as they arrive; each complete file is validated (paths, size, count) and saved.
-3. When files change, a build is queued: one at a time, the files are copied into a fresh `hpt-sandbox:1` container (`--network none`, 512 MB, 1 CPU, 60 s) that runs `vite build` with React, Tailwind, `lucide-react` and `clsx` preinstalled.
+3. When files change, a build is queued: one at a time, the files are copied into a fresh `hpt-sandbox:2` container (`--network none`, 512 MB, 1 CPU, 60 s) that runs `vite build` with React, Tailwind, `lucide-react` and `clsx` preinstalled.
 4. The output is copied out and served on the preview origin through a short-lived signed token; a failed build keeps the previous good version.
 5. Replies run detached from the request: you can reload or leave the page and the chat reconnects; Stop cancels the model request.
 
@@ -162,7 +162,7 @@ src/
 | `pnpm dev` | Start the dev server with Turbopack |
 | `pnpm build` | Run migrations and build for production |
 | `pnpm db:generate` / `db:migrate` / `db:studio` | Create, apply and inspect Drizzle migrations |
-| `pnpm sandbox:image` | Build the `hpt-sandbox:1` Docker image |
+| `pnpm sandbox:image` | Build the `hpt-sandbox:2` Docker image |
 | `pnpm test` | Unit and integration tests (need the PostgreSQL container and a `hpt_test` database: `docker exec hpt-postgres createdb -U hpt hpt_test`) |
 | `pnpm test:e2e` | Real-Docker sandbox, preview and end-to-end smoke tests (needs `pnpm sandbox:image`) |
 | `pnpm check:fix` | Lint and format with Biome |

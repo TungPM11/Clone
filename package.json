@@ -28,7 +28,7 @@
     "lint:react": "react-doctor . --verbose --no-telemetry --no-supply-chain --yes",
     "validate": "pnpm check && pnpm typecheck && pnpm lint:react",
     "prepare": "husky",
-    "sandbox:image": "docker build -t hpt-sandbox:1 docker/sandbox"
+    "sandbox:image": "docker build -t hpt-sandbox:2 docker/sandbox"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx}": [
@@ -40,6 +40,7 @@
   },
   "dependencies": {
     "@ai-sdk/react": "4.0.192",
+    "@babel/parser": "7.29.9",
     "@hugeicons/core-free-icons": "4.4.0",
     "@hugeicons/react": "1.1.10",
     "@streamdown/code": "1.1.1",

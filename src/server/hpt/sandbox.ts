@@ -27,7 +27,7 @@ export {
  * One build at a time is enforced by the caller (build queue), not here.
  */
 
-export const SANDBOX_IMAGE = "hpt-sandbox:1";
+export const SANDBOX_IMAGE = "hpt-sandbox:2";
 export const SANDBOX_LABEL = "hpt-sandbox=1";
 const DEFAULT_TIMEOUT_MS = 60_000;
 const CLEANUP_TIMEOUT_MS = 30_000;

@@ -11,6 +11,9 @@ importers:
       '@ai-sdk/react':
         specifier: 4.0.192
         version: 4.0.192(react@19.3.1)(zod@4.6.7)
+      '@babel/parser':
+        specifier: 7.29.9
+        version: 7.29.9
       '@hugeicons/core-free-icons':
         specifier: 4.4.0
         version: 4.4.0
