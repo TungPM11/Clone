@@ -11,6 +11,7 @@ import {
   type ProjectFile,
   SANDBOX_LABEL,
 } from "./sandbox";
+import { sourceHash } from "./source-hash";
 
 /**
  * In-memory build queue.
@@ -60,6 +61,8 @@ export interface BuildQueue {
   getBuildState(chatId: string): BuildState;
   ensureBuilt(chatId: string): Promise<void>;
   getServedBuildDir(chatId: string): string | null;
+  /** Hashes of the files the served build was made from. */
+  getServedSources(chatId: string): Record<string, string> | null;
   /** Drops the chat's queue state and removes its build output (best-effort). */
   forgetChat(chatId: string): Promise<void>;
 }
@@ -69,6 +72,7 @@ interface Entry {
   version: number;
   log?: string;
   goodDir: string | null;
+  sources?: Record<string, string>;
   timer?: ReturnType<typeof setTimeout>;
   queued: boolean;
   running: boolean;
@@ -199,6 +203,9 @@ export function createBuildQueue(
       });
       if (result.ok) {
         e.goodDir = result.outDir;
+        e.sources = Object.fromEntries(
+          files.map((file) => [file.path, sourceHash(file.content)]),
+        );
         e.version += 1;
         e.status = "ready";
         // Lists stored files the build left out, if any.
@@ -339,11 +346,17 @@ export function createBuildQueue(
     return entries.get(chatId)?.goodDir ?? null;
   }
 
+  function getServedSources(chatId: string): Record<string, string> | null {
+    const e = entries.get(chatId);
+    return e?.goodDir ? (e.sources ?? null) : null;
+  }
+
   return {
     requestBuild,
     getBuildState,
     ensureBuilt,
     getServedBuildDir,
+    getServedSources,
     forgetChat,
   };
 }
@@ -438,6 +451,12 @@ export function ensureBuilt(chatId: string): Promise<void> {
 
 export function getServedBuildDir(chatId: string): string | null {
   return defaultQueue().getServedBuildDir(chatId);
+}
+
+export function getServedSources(
+  chatId: string,
+): Record<string, string> | null {
+  return defaultQueue().getServedSources(chatId);
 }
 
 export function forgetChat(chatId: string): Promise<void> {

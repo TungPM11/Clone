@@ -5,6 +5,11 @@ import {
   MAX_PROMPT_LENGTH,
   MAX_TOTAL_ATTACHMENT_URL_LENGTH,
 } from "@/lib/prompt-limits";
+import {
+  changeSchema,
+  hashesSchema,
+  MAX_CHANGES,
+} from "@/lib/visual-edit/protocol";
 
 export const chatIdSchema = z
   .string({ error: "Chat ID is required" })
@@ -69,4 +74,9 @@ export const updateFilesBodySchema = z.object({
     )
     .min(1, "No files to update")
     .max(100, "Update at most 100 files at once"),
+});
+
+export const visualEditBodySchema = z.object({
+  changes: z.array(changeSchema).min(1).max(MAX_CHANGES),
+  hashes: hashesSchema,
 });

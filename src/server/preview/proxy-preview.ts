@@ -9,6 +9,7 @@ import {
   ensureBuilt,
   getBuildState,
   getServedBuildDir,
+  getServedSources,
 } from "@/server/hpt/build-queue";
 import { isPreviewHost, PREVIEW_PATH_PREFIX } from "./origins";
 import { type PreviewTokenPayload, verifyPreviewToken } from "./token";
@@ -22,16 +23,19 @@ import { type PreviewTokenPayload, verifyPreviewToken } from "./token";
 
 export type PreviewQueue = Pick<
   BuildQueue,
-  "getBuildState" | "getServedBuildDir" | "ensureBuilt"
+  "getBuildState" | "getServedBuildDir" | "getServedSources" | "ensureBuilt"
 >;
 
 const defaultQueue: PreviewQueue = {
   getBuildState,
   getServedBuildDir,
+  getServedSources,
   ensureBuilt,
 };
 
 const MAX_LOG_PAGE_CHARS = 8_000;
+/** Reserved path of the visual editor's script (build paths cannot clash). */
+const PICKER_PATH = "__hpt/picker.js";
 const LOADING_MESSAGE = "hpt-preview-loading";
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -252,9 +256,17 @@ async function resolveFile(
   return current;
 }
 
-/** Makes the build's relative asset URLs resolve under the token. */
-function withBase(html: string, basePath: string): string {
-  const tag = `<base href="${escapeHtml(`${basePath}/`)}">`;
+/**
+ * Makes the build's relative asset URLs resolve under the token, and loads
+ * the visual editor's picker (idle until the app turns editing on).
+ */
+function withBase(
+  html: string,
+  basePath: string,
+  payload: PreviewTokenPayload,
+  sources: Record<string, string>,
+): string {
+  const tag = `<base href="${escapeHtml(`${basePath}/`)}"><script src="${PICKER_PATH}" data-app-origin="${escapeHtml(payload.appOrigin)}" data-hashes="${escapeHtml(JSON.stringify(sources))}" defer></script>`;
   const head = /<head(\s[^>]*)?>/i.exec(html);
   if (!head) {
     return `${tag}${html}`;
@@ -280,6 +292,7 @@ async function serveFile(
   buildDir: string,
   segments: string[],
   basePath: string,
+  sources: Record<string, string>,
 ): Promise<Response> {
   const safe = safeSegments(segments);
   if (!safe) {
@@ -303,7 +316,10 @@ async function serveFile(
     return notFound(payload); // e.g. pruned between resolve and read
   }
   if (ext === ".html") {
-    body = Buffer.from(withBase(body.toString("utf8"), basePath), "utf8");
+    body = Buffer.from(
+      withBase(body.toString("utf8"), basePath, payload, sources),
+      "utf8",
+    );
   }
 
   const isIndex = served.length === 1 && served[0] === "index.html";
@@ -313,6 +329,21 @@ async function serveFile(
       "Content-Type": CONTENT_TYPES[ext] ?? "application/octet-stream",
       "Content-Length": String(body.length),
       "Cache-Control": cacheControlFor(served, isIndex),
+      ...securityHeaders(payload),
+    },
+  });
+}
+
+async function servePicker(payload: PreviewTokenPayload): Promise<Response> {
+  // shortcut: read from the repo, assumes the server runs from its root.
+  const script = await readFile(
+    path.join(process.cwd(), "src/server/preview/picker.js"),
+    "utf8",
+  );
+  return new Response(script, {
+    headers: {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "no-cache",
       ...securityHeaders(payload),
     },
   });
@@ -340,7 +371,7 @@ async function hasFiles(chatId: string): Promise<boolean> {
 export async function proxyPreviewRequest(
   request: Request,
   token: string,
-  path: string[],
+  segments: string[],
   deps: { queue?: PreviewQueue } = {},
 ): Promise<Response> {
   const queue = deps.queue ?? defaultQueue;
@@ -380,10 +411,20 @@ export async function proxyPreviewRequest(
   }
 
   const { chatId } = payload;
+  if (segments.join("/") === PICKER_PATH) {
+    return servePicker(payload);
+  }
   const buildDir = queue.getServedBuildDir(chatId);
   if (buildDir) {
     const basePath = `${PREVIEW_PATH_PREFIX}/${token}`;
-    return serveFile(request, payload, buildDir, path, basePath);
+    return serveFile(
+      request,
+      payload,
+      buildDir,
+      segments,
+      basePath,
+      queue.getServedSources(chatId) ?? {},
+    );
   }
 
   const state = queue.getBuildState(chatId);

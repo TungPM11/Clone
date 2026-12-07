@@ -5,6 +5,9 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./hpt-tailwind.css";
 
+// Overrides written by the visual editor's Theme tab, when the project has any.
+import.meta.glob("./theme.css", { eager: true });
+
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(

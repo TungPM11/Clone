@@ -15,6 +15,7 @@ import {
   MAX_BUILD_LOG_CHARS,
 } from "../build-queue";
 import type { BuildResult, DockerRunner, ProjectFile } from "../sandbox";
+import { sourceHash } from "../source-hash";
 
 const A = "0b6f1c3e-8a2d-4f5e-9c7b-1d2e3f4a5b6c";
 const B = "1c7a2d4f-9b3e-4a6f-8d8c-2e3f4a5b6c7d";
@@ -118,6 +119,27 @@ function queueWith(deps: Partial<BuildQueueDeps>) {
 }
 
 describe("build queue", () => {
+  it("keeps the source hashes of the served build only", async () => {
+    const builds = manualBuilds();
+    let content = "x";
+    const queue = queueWith({
+      build: builds.build,
+      loadFiles: async () => [{ path: "src/App.tsx", content }],
+    });
+    expect(queue.getServedSources(A)).toBeNull();
+    queue.requestBuild(A);
+    await advance(500);
+    await builds.succeed();
+    const first = { "src/App.tsx": sourceHash("x") };
+    expect(queue.getServedSources(A)).toEqual(first);
+
+    content = "y";
+    queue.requestBuild(A);
+    await advance(500);
+    await builds.fail("boom");
+    expect(queue.getServedSources(A)).toEqual(first);
+  });
+
   it("coalesces rapid requestBuild calls into one build", async () => {
     const builds = manualBuilds();
     const queue = queueWith({ build: builds.build });

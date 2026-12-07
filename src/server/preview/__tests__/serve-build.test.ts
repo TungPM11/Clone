@@ -36,6 +36,7 @@ function fakeQueue(
   return {
     getBuildState: () => state,
     getServedBuildDir: () => dir,
+    getServedSources: () => ({ "src/App.tsx": "abc" }),
     ensureBuilt: vi.fn(async () => undefined),
   };
 }
@@ -100,6 +101,24 @@ afterEach(() => {
 });
 
 describe("static preview serving", () => {
+  it("injects the picker and serves it under the same CSP", async () => {
+    const html = await (await serve([])).text();
+    expect(html).toContain('src="__hpt/picker.js"');
+    expect(html).toContain(`data-app-origin="${APP_ORIGIN}"`);
+    expect(html).toContain("&quot;src/App.tsx&quot;:&quot;abc&quot;");
+
+    const res = await serve(["__hpt", "picker.js"]);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe(
+      "text/javascript; charset=utf-8",
+    );
+    expect(res.headers.get("content-security-policy")).toBe(APP_CSP);
+    const denied = await serve(["__hpt", "picker.js"], undefined, {
+      token: "bad",
+    });
+    expect(denied.status).toBe(403);
+  });
+
   it('serves index.html for "/" and for unknown extensionless routes', async () => {
     for (const segments of [[], ["about"], ["blog", "post-1"]]) {
       const res = await serve(segments);
