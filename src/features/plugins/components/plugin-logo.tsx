@@ -25,9 +25,19 @@ function LogoImage({
   className?: string;
   onError: () => void;
 }) {
+  // A server-rendered image can fail before React hydrates and attaches
+  // onError: catch that case when the element mounts. `naturalWidth` is 0
+  // for a broken image, but also for an SVG without intrinsic size in some
+  // browsers, so decode() confirms (it rejects only for a broken image).
+  const checkLoaded = (img: HTMLImageElement | null) => {
+    if (img?.complete && img.naturalWidth === 0) {
+      img.decode().catch(onError);
+    }
+  };
   return (
     // biome-ignore lint/performance/noImgElement: captured static SVGs, lazily loaded per row
     <img
+      ref={checkLoaded}
       src={src}
       alt=""
       width={LOGO_PX}

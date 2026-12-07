@@ -14,6 +14,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item";
 import { Spinner } from "@/components/ui/spinner";
+import { isCustomMcpId } from "@/lib/plugins/rules";
 import type { ConnectionState } from "../lib/connection-state";
 import {
   canShowLess,
@@ -61,6 +62,29 @@ export function focusRowAction(
     }
   }
   return false;
+}
+
+/**
+ * For a dialog's `onCloseAutoFocus`: focus goes back to the row's action
+ * button; when the row is gone (a disconnected custom MCP server) it goes to
+ * the "Connect custom" button, otherwise to the section heading, never to
+ * the page body.
+ */
+export function restoreRowFocus(
+  event: Event,
+  entry: Pick<CatalogEntry, "kind" | "id"> | null,
+): void {
+  if (!entry) {
+    return;
+  }
+  event.preventDefault();
+  if (focusRowAction(entry)) {
+    return;
+  }
+  const fallback = isCustomMcpId(entry.id)
+    ? document.querySelector<HTMLElement>("[data-connect-custom]")
+    : document.getElementById(`plugins-${entry.kind}-heading`);
+  fallback?.focus();
 }
 
 function RowAction({
@@ -284,8 +308,19 @@ export function CatalogSection({
   const lessAvailable = canShowLess(visible, config.initial);
   const rows = entries.slice(0, visible);
 
+  // Always mounted, so screen readers announce every change (a live region
+  // added together with its text is often not read).
+  const status = error
+    ? error
+    : loading
+      ? "Loading more entries"
+      : `Showing ${rows.length} of ${total}`;
+
   return (
     <PluginSection id={sectionId} title={title} action={action} hidden={hidden}>
+      <p className="sr-only" aria-live="polite">
+        {status}
+      </p>
       <PluginRowList data-catalog-kind={kind}>
         {[...pinned, ...rows].map((entry) => (
           <CatalogRow
@@ -299,7 +334,7 @@ export function CatalogSection({
         ))}
       </PluginRowList>
       {(moreLabel || lessAvailable || error) && (
-        <div className="flex flex-wrap items-center gap-2" aria-live="polite">
+        <div className="flex flex-wrap items-center gap-2">
           {moreLabel && !error && (
             <Button
               type="button"

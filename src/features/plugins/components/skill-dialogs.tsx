@@ -31,6 +31,7 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { utf8ByteLength } from "@/lib/plugins/rules";
 import {
   type BeginRequest,
   useGuardedDialog,
@@ -246,7 +247,7 @@ function CreateSkillForm({
           error={errors.content}
           readOnly={submitting}
           rows={8}
-          counter={`${formatCount(content.length)} / ${formatCount(MAX_SKILL_CONTENT_BYTES)}`}
+          counter={`${formatCount(utf8ByteLength(content))} / ${formatCount(MAX_SKILL_CONTENT_BYTES)} bytes`}
           description="Markdown is stored as written. A short excerpt goes into HPT's prompt."
           placeholder={"# My conventions\n\nUse Tailwind utility classes..."}
         />

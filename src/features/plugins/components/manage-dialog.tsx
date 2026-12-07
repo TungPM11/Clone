@@ -34,7 +34,7 @@ import {
 import { isCustomMcpId } from "../lib/connection-state";
 import { deleteConnection } from "../lib/plugins-api";
 import type { PublicConnection } from "../lib/types";
-import { focusRowAction, rowKey } from "./catalog-section";
+import { restoreRowFocus, rowKey } from "./catalog-section";
 import { type ConnectableEntry, CredentialForm } from "./connect-dialog";
 import { FormErrorAlert, readableError } from "./connection-fields";
 import { PluginLogo } from "./plugin-logo";
@@ -221,11 +221,7 @@ export function ManageDialog({
     >
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
-        onCloseAutoFocus={(event) => {
-          if (entry && focusRowAction(entry)) {
-            event.preventDefault();
-          }
-        }}
+        onCloseAutoFocus={(event) => restoreRowFocus(event, entry)}
       >
         {entry && connection && (
           <>

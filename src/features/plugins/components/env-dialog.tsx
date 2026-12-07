@@ -2,7 +2,7 @@
 
 import { AlertCircleIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,8 +43,8 @@ import type { PublicEnvVar } from "../lib/types";
 import { ConfirmActionButton } from "./confirm-action";
 import {
   FormErrorAlert,
-  NO_AUTOFILL_PROPS,
   readableError,
+  SECRET_INPUT_PROPS,
   SecretField,
   TextField,
 } from "./connection-fields";
@@ -55,7 +55,11 @@ export type EnvScreen = "npm" | "general";
 
 const VALUE_HINT = "Encrypted at rest, never shown again";
 
-/** NPM_RC is a multi-line file: a textarea with the same no-autofill opt-outs. */
+/**
+ * NPM_RC is a multi-line file: a textarea with the same no-autofill opt-outs,
+ * its characters masked while typing with `-webkit-text-security` (a
+ * browser without it shows the text; the note says what to expect).
+ */
 function SecretTextareaField({
   label,
   value,
@@ -86,13 +90,15 @@ function SecretTextareaField({
         readOnly={readOnly}
         autoFocus={autoFocus}
         placeholder="//registry.npmjs.org/:_authToken=..."
-        className="field-sizing-fixed max-h-60 resize-y font-mono"
-        {...NO_AUTOFILL_PROPS}
+        className="field-sizing-fixed max-h-60 resize-y font-mono [-webkit-text-security:disc] placeholder:[-webkit-text-security:none]"
+        {...SECRET_INPUT_PROPS}
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-description${error ? ` ${id}-error` : ""}`}
         onChange={(event) => onChange(event.target.value)}
       />
-      <FieldDescription id={`${id}-description`}>{VALUE_HINT}</FieldDescription>
+      <FieldDescription id={`${id}-description`}>
+        Hidden while typing. {VALUE_HINT}
+      </FieldDescription>
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </Field>
   );
@@ -278,6 +284,16 @@ function EnvVarRow({
   beginRequest: BeginRequest;
 }) {
   const { mutate } = useEnvVars();
+  // After a save the form closes: focus goes back to this row's Replace
+  // button once the dialog is idle again (a disabled button cannot take it).
+  const actionRef = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (refocus.current && !(editing || busy)) {
+      refocus.current = false;
+      actionRef.current?.focus();
+    }
+  }, [editing, busy]);
   return (
     <li className="grid gap-2 py-3" data-env-name={name}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -314,6 +330,7 @@ function EnvVarRow({
             type="button"
             variant="outline"
             size="sm"
+            ref={actionRef}
             data-env-action=""
             aria-label={`${variable ? "Replace" : "Set"} ${name}`}
             disabled={busy}
@@ -347,7 +364,10 @@ function EnvVarRow({
           multiline={multiline}
           submitLabel="Save"
           locked={busy}
-          onSaved={() => onSaved(name)}
+          onSaved={() => {
+            refocus.current = true;
+            onSaved(name);
+          }}
           onCancel={() => onEdit(null)}
           beginRequest={beginRequest}
         />

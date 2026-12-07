@@ -27,7 +27,9 @@ export function PluginSection({
       <div className="flex min-h-7 items-center justify-between gap-2">
         <h2
           id={headingId}
-          className="font-heading font-semibold text-base tracking-tight"
+          // Focus target when a dialog closes and its row is gone.
+          tabIndex={-1}
+          className="font-heading font-semibold text-base tracking-tight outline-none"
         >
           {title}
         </h2>

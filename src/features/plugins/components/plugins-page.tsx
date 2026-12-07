@@ -199,6 +199,7 @@ export function PluginsPage({ initial, skills, connectors }: PluginsPageProps) {
             type="button"
             variant="outline"
             size="sm"
+            data-connect-custom=""
             onClick={() => setCustomOpen(true)}
           >
             <HugeiconsIcon

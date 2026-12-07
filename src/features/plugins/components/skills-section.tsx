@@ -101,7 +101,7 @@ function SkillControls({
         checked={skill.enabled}
         disabled={toggling}
         aria-busy={toggling || undefined}
-        aria-label={`${skill.enabled ? "Disable" : "Enable"} ${skill.name}`}
+        aria-label={`Enable ${skill.name}`}
         onCheckedChange={(checked) => onToggle(skill, checked)}
       />
       <Button

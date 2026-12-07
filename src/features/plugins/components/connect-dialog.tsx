@@ -22,7 +22,7 @@ import {
 import { validateHttpsUrl, validateSecret } from "../lib/connection-state";
 import { putConnection } from "../lib/plugins-api";
 import type { CatalogEntry, GenericConnectionKind } from "../lib/types";
-import { focusRowAction, rowKey } from "./catalog-section";
+import { restoreRowFocus, rowKey } from "./catalog-section";
 import {
   FormErrorAlert,
   readableError,
@@ -194,11 +194,7 @@ export function ConnectDialog({
     <Dialog open={open && entry !== null} onOpenChange={dialog.onOpenChange}>
       <DialogContent
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
-        onCloseAutoFocus={(event) => {
-          if (entry && focusRowAction(entry)) {
-            event.preventDefault();
-          }
-        }}
+        onCloseAutoFocus={(event) => restoreRowFocus(event, entry)}
       >
         {entry && (
           <>

@@ -37,6 +37,16 @@ export const NO_AUTOFILL_PROPS = {
   "data-form-type": "other",
 } as const;
 
+/**
+ * Secret inputs: the same opt-outs, but `autocomplete="new-password"`, the
+ * value browsers honour to never fill in a saved password (many ignore "off"
+ * on password fields).
+ */
+export const SECRET_INPUT_PROPS = {
+  ...NO_AUTOFILL_PROPS,
+  autoComplete: "new-password",
+} as const;
+
 /** Server errors arrive as readable messages through `requestJson`. */
 export function readableError(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -184,7 +194,7 @@ export function SecretField({
         disabled={disabled}
         readOnly={readOnly}
         autoFocus={autoFocus}
-        {...NO_AUTOFILL_PROPS}
+        {...SECRET_INPUT_PROPS}
         aria-invalid={visibleError ? true : undefined}
         aria-describedby={describedBy}
         onChange={(event) => onChange(event.target.value)}
