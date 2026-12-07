@@ -11,7 +11,7 @@ Describe an app in plain words. A local model writes the React files, a network-
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![React 19](https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 
-[Quick start](#quick-start) · [How it works](#how-it-works) · [Limits](#limits) · [Local model setup](docs/local-model-setup.md) · [Contributing](#contributing)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Plugins](#plugins) · [Limits](#limits) · [Local model setup](docs/local-model-setup.md) · [Contributing](#contributing)
 
 </div>
 
@@ -24,6 +24,7 @@ Describe an app in plain words. A local model writes the React files, a network-
 - **Sandboxed preview.** Each version is built in a short-lived Docker container without network and served from a separate origin, so generated code never runs next to your session.
 - **Keep iterating.** Follow-up messages edit the existing files; the preview rebuilds and keeps the last good version when a build fails.
 - **Code panel.** Browse the files with syntax highlighting and edit them in place.
+- **Plugins page.** Browse a catalog of 1 348 services, 21 Marketplace and 16 MCP entries, keep encrypted credentials and environment variables, and add skills that shape the model prompt (see [Plugins](#plugins)).
 - **Your data.** Users, chats, messages and files live in your own PostgreSQL database. Email and password sign-in, a per-user daily limit on new chats, dark mode.
 
 ## Quick start
@@ -106,6 +107,10 @@ flowchart LR
 4. The output is copied out and served on the preview origin through a short-lived signed token; a failed build keeps the previous good version.
 5. Replies run detached from the request: you can reload or leave the page and the chat reconnects; Stop cancels the model request.
 
+## Plugins
+
+The `/plugins` page mirrors the v0 Plugins page on a backend of HPT's own: a catalog snapshot (Vercel Connect, Marketplace, MCP, Skills, Connectors), connections with credentials encrypted at rest, environment variables, and skills. **Only skills affect generation today** (a short excerpt within the `SKILLS_CHARS` budget); connections and variables are stored for upcoming features. Saved credentials are encrypted with a key derived from `AUTH_SECRET`: keep it, or re-enter them. Details, limits and security notes: [docs/plugins.md](docs/plugins.md). New Windows machine, in Vietnamese: [docs/SETUP.vi.md](docs/SETUP.vi.md).
+
 ## Limits
 
 - Generated apps are a single-page React + TypeScript app styled with Tailwind; imports are limited to `react`, `react-dom`, `lucide-react` and `clsx`, with no `npm install` and no network access at build or run time (no external images or APIs).
@@ -139,7 +144,7 @@ docs/               # Setup guides and design notes
 src/
 ├── app/            # Routes, layouts and API route handlers (kept thin)
 ├── components/     # Shared UI: shadcn/ui primitives, AI elements, layout
-├── features/       # One folder per feature: auth, chat, chats
+├── features/       # One folder per feature: auth, chat, chats, plugins
 ├── hooks/          # Generic React hooks
 ├── lib/            # Isomorphic helpers
 ├── server/         # Server-only code: auth, db, http helpers, hpt (model, parser, sandbox, builds), previews
