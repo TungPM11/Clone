@@ -275,7 +275,8 @@
   };
 
   const place = (box, element) => {
-    if (!element?.isConnected) {
+    // Also hidden elements (a pending delete): they have no box to outline.
+    if (!element?.getClientRects().length) {
       box.style.display = "none";
       return;
     }
