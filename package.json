@@ -49,6 +49,7 @@
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "drizzle-orm": "0.45.4",
+    "fflate": "0.8.3",
     "geist": "1.9.2",
     "jsondiffpatch": "0.7.6",
     "next": "16.4.6",

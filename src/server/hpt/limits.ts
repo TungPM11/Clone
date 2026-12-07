@@ -23,6 +23,17 @@ export const DEFAULT_CONTEXT_CHARS = 6_000;
 export const MIN_CONTEXT_CHARS = 1_000;
 export const MAX_CONTEXT_CHARS = 1_000_000;
 
+/**
+ * Characters of the system turn given to the user's enabled skills (names and
+ * descriptions first, short excerpts only if room remains). Configurable with
+ * `SKILLS_CHARS`; 0 disables skills. The project-context budget shrinks by
+ * the characters the skills use, so the whole prompt stays in the window.
+ */
+export const DEFAULT_SKILLS_CHARS = 1_200;
+/** Bounds accepted for `SKILLS_CHARS`. */
+export const MIN_SKILLS_CHARS = 0;
+export const MAX_SKILLS_CHARS = 20_000;
+
 /** Packages generated code may import (single source of truth). */
 export const SANDBOX_PACKAGES = [
   "react",

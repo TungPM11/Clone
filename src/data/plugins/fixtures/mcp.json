@@ -1,0 +1,20 @@
+[
+  {
+    "id": "docs-search",
+    "kind": "mcp",
+    "name": "Docs Search",
+    "description": "Search documentation sites.",
+    "serviceKey": "docssearch",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  },
+  {
+    "id": "web-fetch",
+    "kind": "mcp",
+    "name": "Web Fetch",
+    "description": "Fetch and read web pages.",
+    "serviceKey": "webfetch",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  }
+]

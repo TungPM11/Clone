@@ -4,8 +4,11 @@ import { API_ERROR_CODES } from "@/lib/api-error-codes";
 import { HttpError } from "@/server/http/errors";
 import {
   DEFAULT_CONTEXT_CHARS,
+  DEFAULT_SKILLS_CHARS,
   MAX_CONTEXT_CHARS,
+  MAX_SKILLS_CHARS,
   MIN_CONTEXT_CHARS,
+  MIN_SKILLS_CHARS,
 } from "./limits";
 
 export const DEFAULT_MODEL_BASE_URL = "http://localhost:11434/v1";
@@ -97,6 +100,36 @@ export function getContextChars(env: NodeJS.ProcessEnv = process.env): number {
 
 export function resetContextCharsWarningForTests(): void {
   warnedContextChars = false;
+}
+
+let warnedSkillsChars = false;
+
+/**
+ * `SKILLS_CHARS`: the prompt budget of the enabled skills (see
+ * `DEFAULT_SKILLS_CHARS`). An integer between MIN_ and MAX_SKILLS_CHARS (0
+ * disables skills); anything else falls back to the default (logged once per
+ * process). Empty means unset.
+ */
+export function getSkillsChars(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = clean(env.SKILLS_CHARS);
+  if (raw === undefined) {
+    return DEFAULT_SKILLS_CHARS;
+  }
+  const value = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+  if (value >= MIN_SKILLS_CHARS && value <= MAX_SKILLS_CHARS) {
+    return value;
+  }
+  if (!warnedSkillsChars) {
+    warnedSkillsChars = true;
+    console.warn(
+      `Ignoring SKILLS_CHARS="${raw}": expected an integer from ${MIN_SKILLS_CHARS} to ${MAX_SKILLS_CHARS}. Using ${DEFAULT_SKILLS_CHARS}.`,
+    );
+  }
+  return DEFAULT_SKILLS_CHARS;
+}
+
+export function resetSkillsCharsWarningForTests(): void {
+  warnedSkillsChars = false;
 }
 
 function isDefaultLocalUrl(baseUrl: string): boolean {

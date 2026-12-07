@@ -1,0 +1,32 @@
+[
+  {
+    "id": "amazon-s3",
+    "kind": "integration",
+    "name": "Amazon S3 - Object storage",
+    "description": "Store and serve files from S3 buckets.",
+    "serviceKey": "amazons3objectstorage",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  },
+  {
+    "id": "slack",
+    "kind": "integration",
+    "name": "Slack",
+    "description": "Send messages and notifications to Slack.",
+    "serviceKey": "slack",
+    "featured": true,
+    "logo": {
+      "light": "/plugin-logos/integration/slack.light.svg",
+      "dark": "/plugin-logos/integration/slack.dark.svg"
+    }
+  },
+  {
+    "id": "stripe",
+    "kind": "integration",
+    "name": "Stripe",
+    "description": "Accept payments with Stripe.",
+    "serviceKey": "stripe",
+    "featured": false,
+    "logo": { "light": null, "dark": null }
+  }
+]

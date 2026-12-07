@@ -1,5 +1,10 @@
 import { MAX_PROMPT_LENGTH } from "@/lib/prompt-limits";
-import { DEFAULT_CONTEXT_CHARS, SANDBOX_PACKAGES } from "./limits";
+import {
+  DEFAULT_CONTEXT_CHARS,
+  DEFAULT_SKILLS_CHARS,
+  MIN_CONTEXT_CHARS,
+  SANDBOX_PACKAGES,
+} from "./limits";
 import type { ChatTurn } from "./model";
 
 export const MAX_HISTORY_MESSAGES = 6;
@@ -125,6 +130,130 @@ function contextTurns(files: ProjectFile[], room: number): ChatTurn[] {
   return [renderContext(files, shown), ACK];
 }
 
+type SkillInput = { name: string; description: string; content: string };
+
+const SKILLS_HEADER = "Active skills (follow them when they apply):";
+const SKILL_NAME_MAX = 60;
+const SKILL_DESCRIPTION_MAX = 160;
+const SKILL_EXCERPT_MAX = 400;
+/** Blank line between the system prompt and the skills text. */
+const SKILLS_SEPARATOR = "\n\n";
+
+/** Fence sequences become `'''`: skill text must never open or close a file block. */
+function neutralizeFences(text: string): string {
+  return text.replace(/`{3,}/g, "'''");
+}
+
+/** At most `max` UTF-16 units of `text`, never splitting a surrogate pair. */
+function cutUnits(text: string, max: number): string {
+  if (text.length <= max) {
+    return text;
+  }
+  let end = Math.max(0, max);
+  const last = text.charCodeAt(end - 1);
+  if (end > 0 && last >= 0xd800 && last <= 0xdbff) {
+    end -= 1;
+  }
+  return text.slice(0, end);
+}
+
+/** One line of at most `max` code points; truncated text ends with "…". */
+function singleLine(text: string, max: number): string {
+  const flat = neutralizeFences(text)
+    .replace(/[\p{Cc}\u2028\u2029]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const points = Array.from(flat);
+  if (points.length <= max) {
+    return flat;
+  }
+  return `${points
+    .slice(0, max - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
+/** The skill body: front matter removed, whitespace collapsed within lines. */
+function excerptSource(content: string): string {
+  const lines = content
+    .replace(/^\uFEFF/, "")
+    .replace(/\r\n?/g, "\n")
+    .split("\n");
+  let body = lines;
+  if (lines[0]?.trim() === "---") {
+    const end = lines.findIndex((line, i) => i > 0 && line.trim() === "---");
+    if (end > 0) {
+      body = lines.slice(end + 1);
+    }
+  }
+  return neutralizeFences(body.join("\n"))
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/[\p{Cc}\u2028\u2029]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter((line) => line !== "")
+    .join("\n");
+}
+
+/**
+ * The enabled-skills text for the end of the system turn, at most `budget`
+ * characters (`used` is exactly `text.length`). First the header and one
+ * "- name: description" line per skill in order (a line that does not fit is
+ * omitted with every later one), then, while room remains, a short excerpt of
+ * each included skill's body.
+ *
+ * Skill text is user-controlled and lands in the system turn. That is
+ * accepted: a user only shapes their own prompts, and the budget bounds the
+ * damage. Fence sequences are neutralised so a skill cannot open or close a
+ * file block (the "// file:" protocol uses bare fences).
+ */
+export function renderSkills(
+  skills: SkillInput[],
+  budget: number,
+): { text: string; used: number } {
+  const none = { text: "", used: 0 };
+  if (skills.length === 0 || !(budget > 0)) {
+    return none;
+  }
+  let text = SKILLS_HEADER;
+  const included: { name: string; content: string }[] = [];
+  for (const skill of skills) {
+    const name = singleLine(skill.name, SKILL_NAME_MAX);
+    if (name === "") {
+      continue;
+    }
+    const description = singleLine(skill.description, SKILL_DESCRIPTION_MAX);
+    const line = description === "" ? `- ${name}` : `- ${name}: ${description}`;
+    if (text.length + 1 + line.length > budget) {
+      break;
+    }
+    text += `\n${line}`;
+    included.push({ name, content: skill.content });
+  }
+  if (included.length === 0) {
+    return none;
+  }
+  for (const { name, content } of included) {
+    const head = `\n## ${name}\n`;
+    const room = Math.min(
+      SKILL_EXCERPT_MAX,
+      budget - text.length - head.length,
+    );
+    if (room <= 0) {
+      break;
+    }
+    const excerpt = cutUnits(excerptSource(content), room).trimEnd();
+    if (excerpt === "") {
+      continue;
+    }
+    text += head + excerpt;
+  }
+  return { text, used: text.length };
+}
+
 /**
  * Builds the chat turns sent to the model.
  *
@@ -138,19 +267,42 @@ function contextTurns(files: ProjectFile[], room: number): ChatTurn[] {
  * then the path list, then file contents (largest files omitted first), then
  * history (oldest dropped first). The routes reject user messages over
  * `maxMessageChars(budget)`, so the path list normally fits.
+ *
+ * Skills: `renderSkills` text (at most `skillsBudget`, default
+ * DEFAULT_SKILLS_CHARS, blank-line separator included) is appended to the end
+ * of the system turn, and the characters it adds are taken out of `budget`
+ * (not below MIN_CONTEXT_CHARS) so the total prompt stays in the model window.
+ * Without skills the output is exactly what it was before skills existed.
  */
 export function buildTurns(input: {
   history: Message[];
   files: ProjectFile[];
   userMessage: string;
   budget?: number;
+  skills?: SkillInput[];
+  skillsBudget?: number;
 }): ChatTurn[] {
-  const system: ChatTurn = { role: "system", content: SYSTEM_PROMPT };
+  const skillsText = renderSkills(
+    input.skills ?? [],
+    (input.skillsBudget ?? DEFAULT_SKILLS_CHARS) - SKILLS_SEPARATOR.length,
+  ).text;
+  const system: ChatTurn = {
+    role: "system",
+    content: skillsText
+      ? `${SYSTEM_PROMPT}${SKILLS_SEPARATOR}${skillsText}`
+      : SYSTEM_PROMPT,
+  };
+  const budget = input.budget ?? DEFAULT_CONTEXT_CHARS;
+  const added = system.content.length - SYSTEM_PROMPT.length;
+  const contextBudget =
+    added > 0
+      ? Math.max(Math.min(budget, MIN_CONTEXT_CHARS), budget - added)
+      : budget;
   const user: ChatTurn =
     input.files.length > 0
       ? { role: "user", content: `${input.userMessage}\n\n${EDIT_REMINDER}` }
       : { role: "user", content: input.userMessage };
-  let remaining = (input.budget ?? DEFAULT_CONTEXT_CHARS) - user.content.length;
+  let remaining = contextBudget - user.content.length;
 
   const context = contextTurns(input.files, remaining);
   for (const turn of context) {

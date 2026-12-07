@@ -1,0 +1,32 @@
+[
+  {
+    "id": "frontend-design",
+    "kind": "skill",
+    "name": "Frontend Design",
+    "description": "Design polished interfaces.",
+    "serviceKey": "frontenddesign",
+    "featured": false,
+    "logo": { "light": null, "dark": null },
+    "skill": {
+      "author": "example",
+      "installs": "1.2K",
+      "href": "https://skills.sh/example/skills/frontend-design",
+      "source": "example/skills/skills/frontend-design"
+    }
+  },
+  {
+    "id": "code-review",
+    "kind": "skill",
+    "name": "Code Review",
+    "description": "Review code for correctness.",
+    "serviceKey": "codereview",
+    "featured": false,
+    "logo": { "light": null, "dark": null },
+    "skill": {
+      "author": "example",
+      "installs": "980",
+      "href": "https://skills.sh/example/skills/code-review",
+      "source": "example/skills/skills/code-review"
+    }
+  }
+]
