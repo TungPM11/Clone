@@ -165,3 +165,53 @@ describe("themeCss", () => {
     expect(next).not.toContain("0.3rem");
   });
 });
+
+describe("edits that must not damage the code", () => {
+  const card = (tag: string) => `<${tag}>{title}</${tag}>`;
+  const page = `import { title } from "./data";
+export default function App() {
+  return (
+    <main>
+      ${card("h1")}
+      ${card("p")}
+    </main>
+  );
+}
+`;
+  const files = [
+    ...app(page),
+    { path: "src/data.ts", content: 'export const title = "Old";\n' },
+  ];
+
+  it("writes one literal once when two elements show it", () => {
+    const change = (tag: string, value: string) => ({
+      kind: "text",
+      loc: loc(page, tag),
+      original: "Old",
+      value,
+    });
+    const out = edited(files, [
+      change("h1", "A much longer title"),
+      change("p", "New"),
+    ] as never);
+    expect(out.get("src/data.ts")).toBe('export const title = "New";\n');
+  });
+
+  it("does not treat an object key as the text", () => {
+    const keyed = [
+      ...app(page),
+      { path: "src/data.ts", content: 'export const map = { "Old": 1 };\n' },
+    ];
+    expect(inspectElement(keyed, loc(page, "h1"), "Old").text).toBe(false);
+  });
+
+  it("keeps hand-written CSS in the theme file", () => {
+    const hand = ".card { color: red; }\n";
+    const first = themeCss(hand, [{ name: "--spacing", value: "1rem" }]);
+    const next = themeCss(first, [{ name: "--spacing", value: "2rem" }]);
+    expect(next.startsWith(hand)).toBe(true);
+    expect(next).toContain("--spacing: 2rem;");
+    expect(next).not.toContain("1rem");
+    expect(next.match(/:root/g)).toHaveLength(1);
+  });
+});

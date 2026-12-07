@@ -24,20 +24,18 @@ Tệp tiến độ của trang Plugins được viết trước khi merge; trạ
 
 ## 3. Việc còn lại
 
-Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Chưa dự án nào có thiết kế được duyệt, chưa viết mã.**
+Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (chưa push, chưa merge).
 
 1. **Dự án 2, gợi ý dịch vụ trong chat.** HPT đọc yêu cầu và hiện thẻ gợi ý **trước khi** tạo trang; thẻ lưu theo tin nhắn; hộp thoại Connect nằm trong chat; đăng nhập qua OAuth của chính dịch vụ. Bước sau mới cho trang được tạo gọi dịch vụ trực tiếp từ trình duyệt.
 2. **Dự án 3, mô hình gọi công cụ qua MCP.** Lệnh chỉ đọc chạy tự động; lệnh tạo/sửa/xóa phải được duyệt; bật công cụ theo khả năng khai báo của mô hình.
-3. **Dự án 4, Publish và Edit trực quan giống v0.** Ảnh tham chiếu trong `superpowers/specs/assets/v0-publish-edit/`. "Add Domain" để sau.
+3. **Dự án 4, Publish và Edit trực quan giống v0.** Edit đã làm: [visual-edit.md](visual-edit.md). Còn lại: Publish (chưa làm cả giao diện), "Describe a change" gửi cho AI. "Add Domain" để sau. Sau khi lấy nhánh này phải chạy lại `sandbox:image` (`hpt-sandbox:2`).
 
 **Chung cho cả ba:** cần cơ chế đăng ký nhà cung cấp mô hình để thêm hoặc thay mô hình mà không sửa luồng sinh trang.
 
 ### Câu hỏi còn mở (hỏi chủ dự án, từng câu một)
 
 - Dự án 2: xác nhận làm OAuth ngay trong dự án 2 (Supabase, Neon trước), hay để sang dự án 3 và dự án 2 chỉ dán khóa. Phiên trước đề xuất làm ngay, chủ dự án **chưa** trả lời.
-- Dự án 4: Publish tạo ra gì (HPT tự phục vụ bản build, hay chỉ xuất mã); cách tách trang đã publish khỏi ứng dụng; Edit sửa thẳng mã hay gửi yêu cầu cho mô hình; làm Publish trước hay cả hai.
-- Dự án 4: tab Theme và Layers cần chủ dự án tự đăng nhập v0 trong trình duyệt của app Claude để xem chức năng.
-- Thứ tự dự án 4 so với 2 và 3.
+- Dự án 4: Publish tạo ra gì (HPT tự phục vụ bản build, hay chỉ xuất mã); cách tách trang đã publish khỏi ứng dụng.
 
 ## 4. Quy trình làm việc đã thống nhất
 

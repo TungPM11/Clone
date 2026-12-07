@@ -195,6 +195,8 @@ function findLiterals(files: ProjectFile[], text: string): LiteralMatch[] {
         node.type !== "StringLiteral" ||
         node.value !== text ||
         parent?.type === "ImportDeclaration" ||
+        // An object key names a field; it is not text to rewrite.
+        (parent?.type === "ObjectProperty" && parent.key === node) ||
         (parent?.type === "JSXAttribute" &&
           attributeName(parent) === "className")
       ) {
@@ -255,8 +257,9 @@ function jsxText(element: Node, content: string, value: string): Splice {
   return { start, end, text: `${lead}${safe}${tail}` };
 }
 
+// A quoted JSX attribute cannot hold quotes or newlines, and decodes entities.
 const jsxAttributeValue = (value: string) =>
-  value.includes('"') ? `{${JSON.stringify(value)}}` : `"${value}"`;
+  /["\n]|&#?\w+;/.test(value) ? `{${JSON.stringify(value)}}` : `"${value}"`;
 
 export type EditResult =
   | { ok: true; files: Map<string, string> }
@@ -270,7 +273,11 @@ export function editProject(
 ): EditResult {
   const splices = new Map<string, Splice[]>();
   const add = (path: string, splice: Splice) => {
-    splices.set(path, [...(splices.get(path) ?? []), splice]);
+    // Two elements can show one literal: write that range once, last wins.
+    const others = (splices.get(path) ?? []).filter(
+      (item) => item.start !== splice.start || item.end !== splice.end,
+    );
+    splices.set(path, [...others, splice]);
   };
   const programs = new Map<string, Node | null>();
 
@@ -379,18 +386,26 @@ export function editProject(
   return { ok: true, files: result };
 }
 
-/** The theme overrides file with the changed variables applied. */
+const THEME_HEADER = "/* Written by the Theme tab. */";
+
+/**
+ * The theme file with the changed variables applied. Anything above the Theme
+ * tab's own block was written by someone else and is kept.
+ */
 export function themeCss(
   existing: string,
   changes: { name: string; value: string }[],
 ): string {
+  const at = existing.indexOf(THEME_HEADER);
+  const kept = at < 0 ? existing : existing.slice(0, at);
+  const own = at < 0 ? "" : existing.slice(at);
   const variables = new Map<string, string>();
-  for (const match of existing.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;{}]+);/g)) {
+  for (const match of own.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;{}]+);/g)) {
     variables.set(match[1] as string, (match[2] as string).trim());
   }
   for (const { name, value } of changes) {
     variables.set(name, value);
   }
   const body = [...variables].map(([name, value]) => `  ${name}: ${value};`);
-  return `/* Written by the Theme tab. */\n:root {\n${body.join("\n")}\n}\n`;
+  return `${kept}${THEME_HEADER}\n:root {\n${body.join("\n")}\n}\n`;
 }
