@@ -8,7 +8,7 @@ HPT là bản tùy biến của [v0.diy](https://github.com/SujalXplores/v0.diy)
 
 - Kho mã: <https://github.com/TungPM11/Clone>
 - Thư mục trên máy chủ dự án: `D:\AI\HPT Project`
-- Công nghệ: Next.js 16, React 19, TypeScript, Drizzle + PostgreSQL 17, Vitest, Biome, Docker, Ollama (`qwen2.5-coder:7b`).
+- Công nghệ: Next.js 16, React 19, TypeScript, Drizzle + PostgreSQL 17, Vitest, Biome, Docker, Ollama (mặc định trong mã và tài liệu: `qwen2.5-coder:7b`; máy chủ dự án đang dùng `qwen3:4b` qua `MODEL_NAME`).
 
 **Lưu ý:** phiên bản Next.js này khác kiến thức thông thường. Đọc hướng dẫn trong `node_modules/next/dist/docs/` trước khi viết mã (xem `AGENTS.md`).
 
@@ -24,11 +24,11 @@ Tệp tiến độ của trang Plugins được viết trước khi merge; trạ
 
 ## 3. Việc còn lại
 
-Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (chưa push, chưa merge).
+Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (đã push, chưa tạo PR, chưa merge; CI chỉ chạy khi có PR).
 
 1. **Dự án 2, gợi ý dịch vụ trong chat.** HPT đọc yêu cầu và hiện thẻ gợi ý **trước khi** tạo trang; thẻ lưu theo tin nhắn; hộp thoại Connect nằm trong chat; đăng nhập qua OAuth của chính dịch vụ. Bước sau mới cho trang được tạo gọi dịch vụ trực tiếp từ trình duyệt.
 2. **Dự án 3, mô hình gọi công cụ qua MCP.** Lệnh chỉ đọc chạy tự động; lệnh tạo/sửa/xóa phải được duyệt; bật công cụ theo khả năng khai báo của mô hình.
-3. **Dự án 4, Publish và Edit trực quan giống v0.** Edit đã làm: [visual-edit.md](visual-edit.md). Còn lại: Publish (chưa làm cả giao diện). "Add Domain" để sau. Sau khi lấy nhánh này phải chạy lại `sandbox:image` (`hpt-sandbox:2`).
+3. **Dự án 4, Publish và Edit trực quan giống v0.** Edit đã làm: [visual-edit.md](visual-edit.md). Còn lại: Publish (chưa làm cả giao diện và nút); trong Edit còn thiếu chuyển phần tử sang khung chứa khác, thay ảnh, chụp màn hình; chưa review độc lập cả nhánh và chưa chạy lại e2e. "Add Domain" để sau. Sau khi lấy nhánh này phải chạy lại `sandbox:image` (`hpt-sandbox:2`).
 
 **Chung cho cả ba:** cần cơ chế đăng ký nhà cung cấp mô hình để thêm hoặc thay mô hình mà không sửa luồng sinh trang.
 
