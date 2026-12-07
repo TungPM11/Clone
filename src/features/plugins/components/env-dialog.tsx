@@ -113,6 +113,7 @@ function EnvValueForm({
   multiline,
   submitLabel,
   takenNames,
+  autoFocusName,
   onSaved,
   onCancel,
   onBusyChange,
@@ -122,6 +123,8 @@ function EnvValueForm({
   submitLabel: string;
   /** Names the Add form must not reuse (they belong elsewhere or exist). */
   takenNames?: readonly string[];
+  /** Focus the name field on mount (the Add form after a save). */
+  autoFocusName?: boolean;
   onSaved: () => void;
   onCancel?: () => void;
   onBusyChange: (busy: boolean) => void;
@@ -182,6 +185,7 @@ function EnvValueForm({
             error={nameError}
             readOnly={submitting}
             placeholder="API_BASE_URL"
+            autoFocus={autoFocusName}
             inputRef={nameRef}
             showErrorWhenFilled
           />
@@ -335,6 +339,8 @@ export function EnvDialog({
   const { variables, loaded, error, isValidating, mutate } = useEnvVars();
   const dialog = useGuardedDialog(onOpenChange);
   const [editing, setEditing] = useState<string | null>(null);
+  // A new Add form after each save: empty, untouched (no "Enter a name").
+  const [addRound, setAddRound] = useState(0);
   const { npm, general } = splitEnvVars(variables);
   const atLimit = variables.length >= MAX_ENV_VARS;
 
@@ -418,9 +424,11 @@ export function EnvDialog({
                 </p>
               ) : (
                 <EnvValueForm
+                  key={addRound}
                   submitLabel="Add"
                   takenNames={general.map((v) => v.name)}
-                  onSaved={() => undefined}
+                  autoFocusName={addRound > 0}
+                  onSaved={() => setAddRound((n) => n + 1)}
                   onBusyChange={dialog.setBusy}
                 />
               )}
