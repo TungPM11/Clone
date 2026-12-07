@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_SKILL_CONTENT_BYTES,
+  MAX_SKILL_DESCRIPTION_LENGTH,
+  MAX_SKILL_NAME_LENGTH,
+  MAX_ZIP_BYTES,
+} from "@/lib/plugins/rules";
+import {
   catalogSkillFor,
   formatCount,
-  MAX_SKILL_CONTENT_BYTES,
-  MAX_SKILL_DESCRIPTION_CHARS,
-  MAX_SKILL_NAME_CHARS,
-  MAX_ZIP_BYTES,
   ownSkills,
   skillFileOk,
   skillFormErrors,
@@ -58,7 +60,7 @@ describe("skillFileOk", () => {
 
 describe("skill form validators", () => {
   it("name: required, not whitespace-only, at most 160 characters", () => {
-    expect(MAX_SKILL_NAME_CHARS).toBe(160);
+    expect(MAX_SKILL_NAME_LENGTH).toBe(160);
     expect(validateSkillName("")).toBe("Enter a name");
     expect(validateSkillName("   \t ")).toBe("Enter a name");
     expect(validateSkillName("a")).toBeNull();
@@ -69,7 +71,7 @@ describe("skill form validators", () => {
   });
 
   it("description: optional, at most 1000 characters", () => {
-    expect(MAX_SKILL_DESCRIPTION_CHARS).toBe(1000);
+    expect(MAX_SKILL_DESCRIPTION_LENGTH).toBe(1000);
     expect(validateSkillDescription("")).toBeNull();
     expect(validateSkillDescription("d".repeat(1000))).toBeNull();
     expect(validateSkillDescription("d".repeat(1001))).toBe(

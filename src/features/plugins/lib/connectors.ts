@@ -1,4 +1,4 @@
-import { MAX_SECRET_CHARS } from "./connection-state";
+import { CONNECTOR_TOKEN, MAX_SECRET_LENGTH } from "@/lib/plugins/rules";
 import type { ConnectorProvider, PublicConnection } from "./types";
 
 /** Pure helpers for the Connectors section (GitHub, Figma). */
@@ -40,18 +40,16 @@ export function connectorHint(label: string): string {
   return `Validated with ${label}, stored encrypted, never shown again`;
 }
 
-const PRINTABLE_ASCII = /^[\x21-\x7E]+$/;
-
 /** Mirrors the server's token schema (trimmed, printable ASCII, <= 4096). */
 export function validateConnectorToken(value: string): string | null {
-  if (value.length > MAX_SECRET_CHARS) {
-    return `The token must be at most ${MAX_SECRET_CHARS} characters`;
+  if (value.length > MAX_SECRET_LENGTH) {
+    return `The token must be at most ${MAX_SECRET_LENGTH} characters`;
   }
   const token = value.trim();
   if (token === "") {
     return "Enter a token";
   }
-  if (!PRINTABLE_ASCII.test(token)) {
+  if (!CONNECTOR_TOKEN.test(token)) {
     return "The token contains invalid characters";
   }
   return null;

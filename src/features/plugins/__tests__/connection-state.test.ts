@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { MAX_SECRET_LENGTH } from "@/lib/plugins/rules";
 import {
   connectionState,
   connectionStates,
   customMcpEntries,
   findConnection,
-  MAX_SECRET_CHARS,
   validateHeaderName,
   validateHttpsUrl,
   validateSecret,
@@ -171,7 +171,7 @@ describe("validateSecret", () => {
   });
 
   it("allows exactly 4096 characters and rejects 4097", () => {
-    expect(MAX_SECRET_CHARS).toBe(4096);
+    expect(MAX_SECRET_LENGTH).toBe(4096);
     expect(validateSecret("a".repeat(4096))).toBeNull();
     expect(validateSecret("a".repeat(4097))).toMatch(/4096/);
   });

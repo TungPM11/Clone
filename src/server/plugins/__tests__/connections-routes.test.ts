@@ -529,9 +529,22 @@ describe("custom MCP", () => {
       "https://[::ffff:127.0.0.1]",
       "https://printer.local",
       "https://intranet",
+      // shared rule hardening (src/lib/plugins/rules.ts)
+      "https://localhost..",
+      "https://127.0.0.1..",
+      "https://[::127.0.0.1]",
+      "https://[64:ff9b::7f00:1]",
+      "https://192.0.0.1",
+      "https://198.18.0.1",
+      "https://224.0.0.1",
+      "https://240.0.0.1",
     ]) {
       expect((await postMcp({ ...valid, url })).status, url).toBe(400);
     }
+    const refused = await postMcp({ ...valid, url: "https://localhost.." });
+    expect((await refused.json()).error).toMatch(
+      /must be a public https address/,
+    );
     expect(
       (await postMcp({ ...valid, url: "https://172.32.0.1" })).status,
     ).toBe(200);

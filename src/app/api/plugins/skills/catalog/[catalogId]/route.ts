@@ -17,7 +17,7 @@ import {
   SkillFormatError,
   tooManySkillsError,
   toPublicSkill,
-  utf8Length,
+  utf8ByteLength,
 } from "@/server/plugins/skills";
 
 type Context = RouteContext<"/api/plugins/skills/catalog/[catalogId]">;
@@ -52,7 +52,7 @@ export const POST = handleRoute(
     }
 
     const text = await fetchCatalogSkill(entry);
-    if (utf8Length(text) > MAX_SKILL_CONTENT_BYTES) {
+    if (utf8ByteLength(text) > MAX_SKILL_CONTENT_BYTES) {
       throw new SkillFetchError(
         "The skill file on GitHub is larger than 100 KB",
       );

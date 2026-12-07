@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { MAX_ENV_VALUE_LENGTH } from "@/lib/plugins/rules";
 import {
   envScreenFor,
-  MAX_ENV_VALUE_CHARS,
   NPM_VARIABLES,
   splitEnvVars,
   validateEnvName,
@@ -75,7 +75,7 @@ describe("validateEnvValue", () => {
   });
 
   it("allows 8192 characters and rejects 8193", () => {
-    expect(MAX_ENV_VALUE_CHARS).toBe(8192);
+    expect(MAX_ENV_VALUE_LENGTH).toBe(8192);
     expect(validateEnvValue("x".repeat(8192))).toBeNull();
     expect(validateEnvValue("x".repeat(8193))).toBe(
       "The value must be at most 8 192 characters",

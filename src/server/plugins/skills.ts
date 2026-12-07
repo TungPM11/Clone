@@ -2,6 +2,13 @@ import "server-only";
 
 import { z } from "zod";
 import {
+  MAX_SKILL_CONTENT_BYTES,
+  MAX_SKILL_DESCRIPTION_LENGTH,
+  MAX_SKILL_NAME_LENGTH,
+  MAX_SKILLS,
+  utf8ByteLength,
+} from "@/lib/plugins/rules";
+import {
   insertSkill,
   type SkillInput,
   type SkillRow,
@@ -14,11 +21,16 @@ import { badRequestError, HttpError } from "@/server/http/errors";
 // text (the UI renders name, description and content as text, never as
 // HTML), never logged, and error messages never quote it.
 
-export const MAX_SKILLS = 50;
-/** Content limit in UTF-8 bytes. */
-export const MAX_SKILL_CONTENT_BYTES = 102_400;
-export const MAX_SKILL_NAME_LENGTH = 160;
-export const MAX_SKILL_DESCRIPTION_LENGTH = 1000;
+// The limits live in src/lib/plugins/rules.ts (shared with the client's
+// pre-checks); re-exported here for the route handlers.
+export {
+  MAX_SKILL_CONTENT_BYTES,
+  MAX_SKILL_DESCRIPTION_LENGTH,
+  MAX_SKILL_NAME_LENGTH,
+  MAX_SKILLS,
+  utf8ByteLength,
+};
+
 const MAX_FALLBACK_DESCRIPTION_LENGTH = 300;
 const MAX_SLUG_LENGTH = 80;
 const MAX_SLUG_ATTEMPTS = 20;
@@ -69,10 +81,6 @@ export function skillTextProblem(text: string): string | null {
     return "The skill is empty";
   }
   return null;
-}
-
-export function utf8Length(text: string): number {
-  return Buffer.byteLength(text, "utf8");
 }
 
 function unquote(value: string): string {
@@ -341,7 +349,7 @@ export const createSkillBodySchema = z.strictObject({
       const problem = skillTextProblem(value);
       if (problem) {
         ctx.addIssue({ code: "custom", message: problem });
-      } else if (utf8Length(value) > MAX_SKILL_CONTENT_BYTES) {
+      } else if (utf8ByteLength(value) > MAX_SKILL_CONTENT_BYTES) {
         ctx.addIssue({
           code: "custom",
           message: "The skill content must be at most 100 KB",

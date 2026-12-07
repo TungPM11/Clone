@@ -1,7 +1,17 @@
 import "server-only";
 
-import { isIP } from "node:net";
 import { z } from "zod";
+import {
+  CONNECTOR_TOKEN,
+  CONTROL_CHARS,
+  CUSTOM_MCP_ID,
+  HEADER_NAME,
+  HTTPS_URL_PROBLEM_TEXT,
+  httpsUrlProblem,
+  MAX_SECRET_LENGTH,
+  MAX_SERVER_NAME_LENGTH,
+  MAX_URL_LENGTH,
+} from "@/lib/plugins/rules";
 import {
   type ConnectionInput,
   type ConnectionRow,
@@ -22,9 +32,13 @@ export interface PublicConnection {
   updatedAt: string;
 }
 
-export const MAX_SECRET_LENGTH = 4096;
-export const MAX_CUSTOM_MCP_CONNECTIONS = 20;
-const MAX_URL_LENGTH = 2048;
+// Limits and patterns live in src/lib/plugins/rules.ts (shared with the
+// client's pre-checks); re-exported here for the route handlers.
+export {
+  CUSTOM_MCP_ID,
+  MAX_CUSTOM_MCP_CONNECTIONS,
+  MAX_SECRET_LENGTH,
+} from "@/lib/plugins/rules";
 
 /** Kinds the generic connections route manages (connectors have their own). */
 export type GenericConnectionKind = "integration" | "marketplace" | "mcp";
@@ -35,7 +49,6 @@ const GENERIC_KINDS: readonly GenericConnectionKind[] = [
 ];
 
 const CATALOG_ID = /^[a-z0-9][a-z0-9._-]{0,127}$/;
-export const CUSTOM_MCP_ID = /^custom-[0-9a-f-]{36}$/;
 
 /**
  * Maps a full row to its public shape. The secret is decrypted only to learn
@@ -108,92 +121,23 @@ export function parseCatalogId(value: unknown): string {
   return value;
 }
 
-// Private-host rule (custom MCP url and integration baseUrl). These URLs are
-// only stored today, but later features may fetch them, so hosts that point
-// into the server's own network are refused up front: `localhost` and
-// `*.localhost`, `*.local`, `*.internal`, single-label names (no dot), IPv4
-// 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16 and
-// 255.255.255.255 (the WHATWG URL parser normalizes forms such as
-// `2130706433` to dotted quads first), and IPv6 ::, ::1, fc00::/7,
-// fe80::/10 and IPv4-mapped ::ffff:0:0/96. This is a syntactic check only:
-// whoever fetches such a URL later must resolve the name and re-check the
-// address (DNS can point a public name at a private address).
-const PRIVATE_IPV4: [number, number, number][] = [
-  // [first octet, second octet min, second octet max]
-  [0, 0, 255],
-  [10, 0, 255],
-  [100, 64, 127],
-  [127, 0, 255],
-  [169, 254, 254],
-  [172, 16, 31],
-  [192, 168, 168],
-];
-
-export function isPrivateHost(hostname: string): boolean {
-  let host = hostname.toLowerCase();
-  if (host.endsWith(".")) {
-    host = host.slice(0, -1);
-  }
-  if (host.startsWith("[") && host.endsWith("]")) {
-    const v6 = host.slice(1, -1);
-    return (
-      v6 === "::" ||
-      v6 === "::1" ||
-      /^f[cd][0-9a-f]{2}:/.test(v6) ||
-      /^fe[89ab][0-9a-f]:/.test(v6) ||
-      v6.startsWith("::ffff:")
-    );
-  }
-  if (isIP(host) === 4) {
-    const [a = -1, b = -1] = host.split(".").map(Number);
-    if (host === "255.255.255.255") {
-      return true;
-    }
-    return PRIVATE_IPV4.some(
-      ([first, min, max]) => a === first && b >= min && b <= max,
-    );
-  }
-  return (
-    !host.includes(".") ||
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal")
-  );
-}
-
-/** Returns an error message, or null when the URL is an acceptable https URL. */
-function publicHttpsUrlProblem(raw: string): string | null {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return "must be a valid URL";
-  }
-  if (url.protocol !== "https:") {
-    return "must start with https://";
-  }
-  if (url.username || url.password) {
-    return "must not contain credentials";
-  }
-  if (raw.includes("#")) {
-    return "must not contain a fragment";
-  }
-  if (isPrivateHost(url.hostname)) {
-    return "must not point to a private or local address";
-  }
-  return null;
-}
-
+// Custom MCP url and integration baseUrl: public https URLs only. The rule
+// (and its list of refused hosts) is `httpsUrlProblem` / `isPrivateHost` in
+// src/lib/plugins/rules.ts, shared with the client's pre-check. The check is
+// syntactic: whoever fetches such a URL later must resolve the name,
+// re-check the resolved address and refuse redirects to private hosts.
 function publicHttpsUrl(field: string) {
   return z
     .string({ error: `${field} must be a string` })
     .trim()
     .max(MAX_URL_LENGTH, `${field} is too long`)
     .superRefine((value, ctx) => {
-      const problem = publicHttpsUrlProblem(value);
+      const problem = httpsUrlProblem(value);
       if (problem) {
-        ctx.addIssue({ code: "custom", message: `${field} ${problem}` });
+        ctx.addIssue({
+          code: "custom",
+          message: `${field} ${HTTPS_URL_PROBLEM_TEXT[problem]}`,
+        });
       }
     })
     .transform((value) => new URL(value).href);
@@ -216,15 +160,16 @@ export const putConnectionBodySchema = z.strictObject({
     .optional(),
 });
 
-const CONTROL_CHARS = /[\p{Cc}\p{Cf}]/u;
-
 export const customMcpBodySchema = z
   .strictObject({
     name: z
       .string({ error: "name must be a string" })
       .trim()
       .min(1, "name is required")
-      .max(80, "name must be at most 80 characters")
+      .max(
+        MAX_SERVER_NAME_LENGTH,
+        `name must be at most ${MAX_SERVER_NAME_LENGTH} characters`,
+      )
       .refine(
         (v) => !CONTROL_CHARS.test(v),
         "name contains invalid characters",
@@ -232,10 +177,7 @@ export const customMcpBodySchema = z
     url: publicHttpsUrl("url"),
     headerName: z
       .string({ error: "headerName must be a string" })
-      .regex(
-        /^[A-Za-z0-9-]{1,64}$/,
-        "headerName must be 1-64 letters, digits or dashes",
-      )
+      .regex(HEADER_NAME, "headerName must be 1-64 letters, digits or dashes")
       .optional(),
     secret: secretSchema("secret").optional(),
   })
@@ -248,7 +190,7 @@ export const customMcpBodySchema = z
 
 export const connectorTokenBodySchema = z.strictObject({
   token: secretSchema("token").regex(
-    /^[\x21-\x7E]+$/,
+    CONNECTOR_TOKEN,
     "token contains invalid characters",
   ),
 });

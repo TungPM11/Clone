@@ -1,17 +1,20 @@
+import {
+  MAX_SKILL_CONTENT_BYTES,
+  MAX_SKILL_DESCRIPTION_LENGTH,
+  MAX_SKILL_NAME_LENGTH,
+  MAX_ZIP_BYTES,
+  utf8ByteLength,
+} from "@/lib/plugins/rules";
 import type { PublicSkill, SkillSource } from "./types";
 
 /**
  * Pure helpers for the Skills section: client-side checks for the "Create a
- * skill" and "Import from ZIP" dialogs (mirroring `src/server/plugins/skills.ts`
- * and `skill-zip.ts` as a UX pre-check only: the server stays the authority)
- * and the list transforms used by the optimistic updates.
+ * skill" and "Import from ZIP" dialogs (the server's own limits from
+ * `src/lib/plugins/rules.ts`, as a UX pre-check only: the server stays the
+ * authority) and the list transforms used by the optimistic updates.
  */
 
-export const MAX_SKILL_NAME_CHARS = 160;
-export const MAX_SKILL_DESCRIPTION_CHARS = 1000;
-/** Content limit in UTF-8 bytes (the counter shows characters). */
-export const MAX_SKILL_CONTENT_BYTES = 102_400;
-export const MAX_ZIP_BYTES = 1_048_576;
+export { MAX_SKILL_CONTENT_BYTES };
 
 const ZIP_NAME = /\.zip$/i;
 
@@ -36,19 +39,17 @@ export function validateSkillName(value: string): string | null {
   if (value.trim() === "") {
     return "Enter a name";
   }
-  if (value.length > MAX_SKILL_NAME_CHARS) {
-    return `The name must be at most ${MAX_SKILL_NAME_CHARS} characters`;
+  if (value.length > MAX_SKILL_NAME_LENGTH) {
+    return `The name must be at most ${MAX_SKILL_NAME_LENGTH} characters`;
   }
   return null;
 }
 
 export function validateSkillDescription(value: string): string | null {
-  return value.length > MAX_SKILL_DESCRIPTION_CHARS
-    ? `The description must be at most ${MAX_SKILL_DESCRIPTION_CHARS} characters`
+  return value.length > MAX_SKILL_DESCRIPTION_LENGTH
+    ? `The description must be at most ${MAX_SKILL_DESCRIPTION_LENGTH} characters`
     : null;
 }
-
-const encoder = new TextEncoder();
 
 export function validateSkillContent(value: string): string | null {
   if (value.trim() === "") {
@@ -56,7 +57,7 @@ export function validateSkillContent(value: string): string | null {
   }
   if (
     value.length > MAX_SKILL_CONTENT_BYTES ||
-    encoder.encode(value).length > MAX_SKILL_CONTENT_BYTES
+    utf8ByteLength(value) > MAX_SKILL_CONTENT_BYTES
   ) {
     return "The instructions must be at most 100 KB";
   }

@@ -1,8 +1,13 @@
 import "server-only";
 
 import { Unzip, type UnzipFileInfo, UnzipInflate, unzipSync } from "fflate";
+import {
+  MAX_SKILL_CONTENT_BYTES,
+  MAX_ZIP_BYTES,
+  MAX_ZIP_ENTRIES,
+  MAX_ZIP_EXPANDED_BYTES,
+} from "@/lib/plugins/rules";
 import { HttpError } from "@/server/http/errors";
-import { MAX_SKILL_CONTENT_BYTES } from "./skills";
 
 // Reads the one SKILL.md of an uploaded skill ZIP, entirely in memory.
 //
@@ -17,9 +22,10 @@ import { MAX_SKILL_CONTENT_BYTES } from "./skills";
 //    forged headers) never gets its full output allocated. Every other
 //    entry is skipped without being inflated.
 
-export const MAX_ZIP_BYTES = 1_048_576;
-export const MAX_ZIP_ENTRIES = 200;
-export const MAX_ZIP_EXPANDED_BYTES = 5 * 1_048_576;
+// The limits live in src/lib/plugins/rules.ts (shared with the client's
+// pre-checks); re-exported here for the route handler and tests.
+export { MAX_ZIP_BYTES, MAX_ZIP_ENTRIES, MAX_ZIP_EXPANDED_BYTES };
+
 /**
  * Compressed bytes pushed per step. DEFLATE expands at most ~1032:1, so one
  * step can produce at most ~260 KB before the counter is checked.

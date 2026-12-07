@@ -1,15 +1,19 @@
 import "server-only";
 
 import { z } from "zod";
+import {
+  ENV_NAME,
+  MAX_ENV_VALUE_LENGTH,
+  RESERVED_NPM_NAMES,
+} from "@/lib/plugins/rules";
 import type { EnvVarStatusRow } from "@/server/db/queries/plugins-store";
 import { badRequestError } from "@/server/http/errors";
 import { decryptSecret, SecretUnreadableError } from "./secrets";
 
-export const MAX_ENV_VARS = 100;
-export const MAX_ENV_VALUE_LENGTH = 8192;
-
-/** The variables the "npm" row of the catalog manages; all others are "general". */
-export const RESERVED_NPM_NAMES = ["NPM_TOKEN", "NPM_RC"] as const;
+// Limits and the name rule live in src/lib/plugins/rules.ts (shared with the
+// client's pre-checks). RESERVED_NPM_NAMES are managed by the "npm" row; all
+// other names are "general".
+export { MAX_ENV_VARS } from "@/lib/plugins/rules";
 
 export type EnvScope = "npm" | "general";
 
@@ -22,8 +26,6 @@ export interface PublicEnvVar {
   /** "unreadable": the stored value no longer decrypts (AUTH_SECRET changed). */
   status: "set" | "unreadable";
 }
-
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
 /**
  * Names are case-sensitive and stored as given, so `npm_token` is a general

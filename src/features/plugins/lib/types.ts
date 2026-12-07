@@ -1,67 +1,21 @@
 /**
- * Client-side mirrors of the plugin API shapes. They repeat the server types
- * (`src/server/plugins/*`) instead of importing them, so no server-only module
- * ends up in the client bundle.
+ * The plugin API shapes, as the server declares them. Type-only re-exports:
+ * TypeScript erases them, so no server-only module (nor anything it
+ * imports) ends up in the client bundle, and client and server can never
+ * drift apart.
  */
 
-export type CatalogKind =
-  | "integration"
-  | "marketplace"
-  | "mcp"
-  | "skill"
-  | "connector";
+export type { SkillSource } from "@/server/db/schema";
+export type { CatalogEntry, CatalogKind } from "@/server/plugins/catalog";
+export type {
+  GenericConnectionKind,
+  PublicConnection,
+} from "@/server/plugins/connections";
+export type { ConnectorProvider } from "@/server/plugins/connectors";
+export type { EnvScope, PublicEnvVar } from "@/server/plugins/env-vars";
+export type { PublicSkill } from "@/server/plugins/skills";
 
-export interface CatalogEntry {
-  id: string;
-  kind: CatalogKind;
-  name: string;
-  description: string;
-  serviceKey: string;
-  featured: boolean;
-  /** Public paths under `/plugin-logos/`; `dark: null` means "same as light". */
-  logo: { light: string | null; dark: string | null };
-  skill?: { author: string; installs: string; href: string; source: string };
-}
+import type { listCatalog } from "@/server/plugins/catalog";
 
-export interface CatalogPage {
-  entries: CatalogEntry[];
-  total: number;
-}
-
-/** Kinds handled by the generic connections route (connectors have their own). */
-export type GenericConnectionKind = "integration" | "marketplace" | "mcp";
-
-export interface PublicConnection {
-  kind: CatalogKind;
-  catalogId: string;
-  name: string;
-  config: Record<string, string>;
-  status: "connected" | "unreadable";
-  updatedAt: string;
-}
-
-export type ConnectorProvider = "github" | "figma";
-
-export type EnvScope = "npm" | "general";
-
-export interface PublicEnvVar {
-  name: string;
-  scope: EnvScope;
-  updatedAt: string;
-  masked: "********";
-  status: "set" | "unreadable";
-}
-
-export type SkillSource = "custom" | "zip" | "catalog";
-
-export interface PublicSkill {
-  id: string;
-  slug: string;
-  name: string;
-  description: string;
-  source: SkillSource;
-  catalogId: string | null;
-  enabled: boolean;
-  contentChars: number;
-  updatedAt: string;
-}
+/** One page of the catalog API (`GET /api/plugins/catalog`). */
+export type CatalogPage = ReturnType<typeof listCatalog>;
