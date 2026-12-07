@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   closeIfCurrent,
+  createInFlightCounter,
+  finishEditing,
   guardOpenChange,
+  isStillCurrent,
   shouldIgnoreClose,
 } from "../lib/dialog-guard";
 
@@ -50,5 +53,51 @@ describe("closeIfCurrent", () => {
     expect(closeIfCurrent(closed, "integration:slack")).toBe(closed);
     const empty = { key: null, open: false };
     expect(closeIfCurrent(empty, "integration:slack")).toBe(empty);
+  });
+});
+
+describe("createInFlightCounter", () => {
+  it("stays busy until every overlapping request ended", () => {
+    const counter = createInFlightCounter();
+    expect(counter.busy()).toBe(false);
+    const endA = counter.begin();
+    const endB = counter.begin();
+    expect(counter.busy()).toBe(true);
+    endA();
+    expect(counter.busy()).toBe(true);
+    endB();
+    expect(counter.busy()).toBe(false);
+  });
+
+  it("ignores a second end of the same request (no underflow)", () => {
+    const counter = createInFlightCounter();
+    const endA = counter.begin();
+    const endB = counter.begin();
+    endA();
+    endA();
+    expect(counter.busy()).toBe(true);
+    endB();
+    endB();
+    expect(counter.busy()).toBe(false);
+    expect(counter.count()).toBe(0);
+    const endC = counter.begin();
+    expect(counter.count()).toBe(1);
+    endC();
+    expect(counter.count()).toBe(0);
+  });
+});
+
+describe("isStillCurrent", () => {
+  it("applies a completion only to the target it was started for", () => {
+    // Replace A started, then the user switched the open editor to B.
+    expect(isStillCurrent("B", "A")).toBe(false);
+    expect(isStillCurrent("A", "A")).toBe(true);
+    expect(isStillCurrent(null, "A")).toBe(false);
+  });
+
+  it("finishEditing closes only the editor that is still the target", () => {
+    expect(finishEditing("A", "A")).toBeNull();
+    expect(finishEditing("B", "A")).toBe("B");
+    expect(finishEditing(null, "A")).toBeNull();
   });
 });

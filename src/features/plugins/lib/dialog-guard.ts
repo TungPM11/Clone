@@ -38,3 +38,49 @@ export function closeIfCurrent<T extends { key: string | null; open: boolean }>(
   }
   return { ...target, open: false };
 }
+
+export interface InFlightCounter {
+  /** Starts a request; the returned `end` is idempotent. */
+  begin(): () => void;
+  busy(): boolean;
+  count(): number;
+}
+
+/**
+ * Counts a dialog's in-flight requests (several forms may share a dialog):
+ * busy until every started request has ended. Ending twice, e.g. from a
+ * `finally` and an unmount cleanup, counts once.
+ */
+export function createInFlightCounter(): InFlightCounter {
+  let count = 0;
+  return {
+    begin() {
+      count += 1;
+      let ended = false;
+      return () => {
+        if (!ended) {
+          ended = true;
+          count = Math.max(0, count - 1);
+        }
+      };
+    },
+    busy: () => count > 0,
+    count: () => count,
+  };
+}
+
+/** A finished request applies only if its target is still the current one. */
+export function isStillCurrent(
+  current: string | null,
+  target: string,
+): boolean {
+  return current === target;
+}
+
+/** The open editor after `target` finished saving: closed only if it is still `target`. */
+export function finishEditing(
+  current: string | null,
+  target: string,
+): string | null {
+  return isStillCurrent(current, target) ? null : current;
+}

@@ -21,7 +21,12 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useEnvVars } from "../hooks/use-env-vars";
-import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  type BeginRequest,
+  useGuardedDialog,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
+import { finishEditing } from "../lib/dialog-guard";
 import {
   envScreenFor,
   MAX_ENV_VARS,
@@ -114,9 +119,10 @@ function EnvValueForm({
   submitLabel,
   takenNames,
   autoFocusName,
+  locked,
   onSaved,
   onCancel,
-  onBusyChange,
+  beginRequest,
 }: {
   fixedName?: string;
   multiline?: boolean;
@@ -125,9 +131,11 @@ function EnvValueForm({
   takenNames?: readonly string[];
   /** Focus the name field on mount (the Add form after a save). */
   autoFocusName?: boolean;
+  /** Another request of the dialog runs: no second save may start. */
+  locked: boolean;
   onSaved: () => void;
   onCancel?: () => void;
-  onBusyChange: (busy: boolean) => void;
+  beginRequest: BeginRequest;
 }) {
   const { mutate } = useEnvVars();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -135,6 +143,7 @@ function EnvValueForm({
   const valueAreaRef = useRef<HTMLTextAreaElement>(null);
   const [name, setName] = useState("");
   const [value, setValue] = useState("");
+  const track = useRequestTracker(beginRequest);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -149,7 +158,7 @@ function EnvValueForm({
       return;
     }
     setSubmitting(true);
-    onBusyChange(true);
+    const endRequest = track();
     setServerError(null);
     try {
       await putEnvVar(target, value);
@@ -168,7 +177,7 @@ function EnvValueForm({
       );
     } finally {
       setSubmitting(false);
-      onBusyChange(false);
+      endRequest();
     }
   };
 
@@ -231,7 +240,7 @@ function EnvValueForm({
         <Button
           type="submit"
           size="sm"
-          disabled={invalid || submitting}
+          disabled={invalid || submitting || locked}
           aria-busy={submitting || undefined}
         >
           {submitting && <Spinner data-icon="inline-start" />}
@@ -248,15 +257,22 @@ function EnvVarRow({
   variable,
   multiline,
   editing,
+  busy,
   onEdit,
-  onBusyChange,
+  onSaved,
+  beginRequest,
 }: {
   name: string;
   variable: PublicEnvVar | undefined;
   multiline?: boolean;
   editing: boolean;
+  /** A request of the dialog runs: no other action may start. */
+  busy: boolean;
+  /** Opens (name) or cancels (null) the editor; ignored while busy. */
   onEdit: (name: string | null) => void;
-  onBusyChange: (busy: boolean) => void;
+  /** The save for `name` finished (closes only if still editing it). */
+  onSaved: (name: string) => void;
+  beginRequest: BeginRequest;
 }) {
   const { mutate } = useEnvVars();
   return (
@@ -283,6 +299,7 @@ function EnvVarRow({
             size="sm"
             data-env-action=""
             aria-label={`${variable ? "Replace" : "Set"} ${name}`}
+            disabled={busy}
             onClick={() => onEdit(name)}
           >
             {variable ? "Replace" : "Set"}
@@ -296,7 +313,8 @@ function EnvVarRow({
             title={`Delete ${name}?`}
             description="The stored value is deleted. This cannot be undone."
             fallbackError="Failed to delete the variable"
-            onBusyChange={onBusyChange}
+            disabled={busy}
+            beginRequest={beginRequest}
             action={async () => {
               await deleteEnvVar(name);
               toast.success(`Deleted ${name}`);
@@ -311,9 +329,10 @@ function EnvVarRow({
           fixedName={name}
           multiline={multiline}
           submitLabel="Save"
-          onSaved={() => onEdit(null)}
+          locked={busy}
+          onSaved={() => onSaved(name)}
           onCancel={() => onEdit(null)}
-          onBusyChange={onBusyChange}
+          beginRequest={beginRequest}
         />
       )}
     </li>
@@ -341,6 +360,14 @@ export function EnvDialog({
   const [editing, setEditing] = useState<string | null>(null);
   // A new Add form after each save: empty, untouched (no "Enter a name").
   const [addRound, setAddRound] = useState(0);
+  // While any request runs, the open editor stays as it is.
+  const edit = (name: string | null) => {
+    if (!dialog.busy) {
+      setEditing(name);
+    }
+  };
+  const saved = (name: string) =>
+    setEditing((current) => finishEditing(current, name));
   const { npm, general } = splitEnvVars(variables);
   const atLimit = variables.length >= MAX_ENV_VARS;
 
@@ -389,8 +416,10 @@ export function EnvDialog({
                 variable={npm.find((v) => v.name === name)}
                 multiline={name === "NPM_RC"}
                 editing={editing === name}
-                onEdit={setEditing}
-                onBusyChange={dialog.setBusy}
+                onEdit={edit}
+                onSaved={saved}
+                busy={dialog.busy}
+                beginRequest={dialog.beginRequest}
               />
             ))}
           </ul>
@@ -407,8 +436,10 @@ export function EnvDialog({
                     name={variable.name}
                     variable={variable}
                     editing={editing === variable.name}
-                    onEdit={setEditing}
-                    onBusyChange={dialog.setBusy}
+                    onEdit={edit}
+                    onSaved={saved}
+                    busy={dialog.busy}
+                    beginRequest={dialog.beginRequest}
                   />
                 ))}
               </ul>
@@ -428,8 +459,9 @@ export function EnvDialog({
                   submitLabel="Add"
                   takenNames={general.map((v) => v.name)}
                   autoFocusName={addRound > 0}
+                  locked={dialog.busy}
                   onSaved={() => setAddRound((n) => n + 1)}
-                  onBusyChange={dialog.setBusy}
+                  beginRequest={dialog.beginRequest}
                 />
               )}
             </section>

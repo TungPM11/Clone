@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  type BeginRequest,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
 import { FormErrorAlert, readableError } from "./connection-fields";
 
 /**
@@ -29,7 +33,8 @@ export function ConfirmActionButton({
   size = "default",
   action,
   onDone,
-  onBusyChange,
+  disabled,
+  beginRequest,
 }: {
   label: string;
   ariaLabel: string;
@@ -41,9 +46,12 @@ export function ConfirmActionButton({
   /** Throws on failure. */
   action: () => Promise<void>;
   onDone?: () => void;
-  onBusyChange?: (busy: boolean) => void;
+  /** Another request of the dialog runs. */
+  disabled?: boolean;
+  beginRequest?: BeginRequest;
 }) {
   const [open, setOpen] = useState(false);
+  const track = useRequestTracker(beginRequest);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,7 +60,7 @@ export function ConfirmActionButton({
       return;
     }
     setPending(true);
-    onBusyChange?.(true);
+    const endRequest = track();
     setError(null);
     try {
       await action();
@@ -62,7 +70,7 @@ export function ConfirmActionButton({
       setError(readableError(caught, fallbackError));
     } finally {
       setPending(false);
-      onBusyChange?.(false);
+      endRequest();
     }
   };
 
@@ -81,6 +89,7 @@ export function ConfirmActionButton({
         variant="destructive"
         size={size}
         aria-label={ariaLabel}
+        disabled={disabled}
         onClick={() => setOpen(true)}
       >
         {label}

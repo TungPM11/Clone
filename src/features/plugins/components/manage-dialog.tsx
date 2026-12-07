@@ -26,7 +26,11 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
-import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  type BeginRequest,
+  useGuardedDialog,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
 import { isCustomMcpId } from "../lib/connection-state";
 import { deleteConnection } from "../lib/plugins-api";
 import type { PublicConnection } from "../lib/types";
@@ -101,15 +105,19 @@ function ConfigSummary({
 function DisconnectButton({
   entry,
   onDisconnected,
-  onBusyChange,
+  beginRequest,
+  disabled,
 }: {
   entry: ConnectableEntry;
   /** Called with the disconnected entry's row key. */
   onDisconnected: (key: string) => void;
-  onBusyChange: (busy: boolean) => void;
+  beginRequest: BeginRequest;
+  /** Another request of the dialog runs. */
+  disabled: boolean;
 }) {
   const { mutate } = useConnections();
   const [open, setOpen] = useState(false);
+  const track = useRequestTracker(beginRequest);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const custom = isCustomMcpId(entry.id);
@@ -119,7 +127,7 @@ function DisconnectButton({
       return;
     }
     setPending(true);
-    onBusyChange(true);
+    const endRequest = track();
     setError(null);
     try {
       await deleteConnection(entry.kind, entry.id);
@@ -133,7 +141,7 @@ function DisconnectButton({
       setError(readableError(caught, "Failed to delete the connection"));
     } finally {
       setPending(false);
-      onBusyChange(false);
+      endRequest();
     }
   };
 
@@ -151,6 +159,7 @@ function DisconnectButton({
         type="button"
         variant="destructive"
         aria-label={`Disconnect ${entry.name}`}
+        disabled={disabled}
         onClick={() => setOpen(true)}
       >
         Disconnect
@@ -245,6 +254,7 @@ export function ManageDialog({
                 Replace credential
               </h3>
               <CredentialForm
+                locked={dialog.busy}
                 key={rowKey(entry)}
                 entry={entry}
                 initialBaseUrl={
@@ -257,7 +267,7 @@ export function ManageDialog({
                 autoFocus={connection.status === "unreadable"}
                 onSaved={onDone}
                 onCancel={() => dialog.onOpenChange(false)}
-                onBusyChange={dialog.setBusy}
+                beginRequest={dialog.beginRequest}
               />
             </section>
             <Separator />
@@ -268,9 +278,10 @@ export function ManageDialog({
                   : "Remove the stored credential."}
               </p>
               <DisconnectButton
+                disabled={dialog.busy}
                 entry={entry}
                 onDisconnected={onDone}
-                onBusyChange={dialog.setBusy}
+                beginRequest={dialog.beginRequest}
               />
             </div>
           </>

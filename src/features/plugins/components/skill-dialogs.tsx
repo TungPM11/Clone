@@ -31,7 +31,11 @@ import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  type BeginRequest,
+  useGuardedDialog,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
 import { useSkills } from "../hooks/use-skills";
 import { createSkill, deleteSkill, importSkillZip } from "../lib/plugins-api";
 import {
@@ -169,17 +173,18 @@ function SubmitFooter({
 function CreateSkillForm({
   onSaved,
   onCancel,
-  onBusyChange,
+  beginRequest,
 }: {
   onSaved: () => void;
   onCancel: () => void;
-  onBusyChange: (busy: boolean) => void;
+  beginRequest: BeginRequest;
 }) {
   const { mutate } = useSkills();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
+  const track = useRequestTracker(beginRequest);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -192,7 +197,7 @@ function CreateSkillForm({
       return;
     }
     setSubmitting(true);
-    onBusyChange(true);
+    const endRequest = track();
     setServerError(null);
     try {
       const skill = await createSkill({
@@ -208,7 +213,7 @@ function CreateSkillForm({
       requestAnimationFrame(() => nameRef.current?.focus());
     } finally {
       setSubmitting(false);
-      onBusyChange(false);
+      endRequest();
     }
   };
 
@@ -283,7 +288,7 @@ export function CreateSkillDialog({
         <CreateSkillForm
           onSaved={() => onOpenChange(false)}
           onCancel={() => dialog.onOpenChange(false)}
-          onBusyChange={dialog.setBusy}
+          beginRequest={dialog.beginRequest}
         />
       </DialogContent>
     </Dialog>
@@ -295,16 +300,17 @@ export function CreateSkillDialog({
 function ImportSkillForm({
   onSaved,
   onCancel,
-  onBusyChange,
+  beginRequest,
 }: {
   onSaved: () => void;
   onCancel: () => void;
-  onBusyChange: (busy: boolean) => void;
+  beginRequest: BeginRequest;
 }) {
   const { mutate } = useSkills();
   const id = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
+  const track = useRequestTracker(beginRequest);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const fileError = file ? skillFileOk(file) : null;
@@ -320,7 +326,7 @@ function ImportSkillForm({
       return;
     }
     setSubmitting(true);
-    onBusyChange(true);
+    const endRequest = track();
     setServerError(null);
     try {
       const skill = await importSkillZip(file);
@@ -333,7 +339,7 @@ function ImportSkillForm({
       requestAnimationFrame(() => inputRef.current?.focus());
     } finally {
       setSubmitting(false);
-      onBusyChange(false);
+      endRequest();
     }
   };
 
@@ -400,7 +406,7 @@ export function ImportSkillDialog({
         <ImportSkillForm
           onSaved={() => onOpenChange(false)}
           onCancel={() => dialog.onOpenChange(false)}
-          onBusyChange={dialog.setBusy}
+          beginRequest={dialog.beginRequest}
         />
       </DialogContent>
     </Dialog>
@@ -502,7 +508,7 @@ export function ManageSkillDialog({
                 title={`Delete ${skill.name}?`}
                 description="The skill is removed and no longer added to HPT's prompt. This cannot be undone."
                 fallbackError="Failed to delete the skill"
-                onBusyChange={dialog.setBusy}
+                beginRequest={dialog.beginRequest}
                 action={async () => {
                   await deleteSkill(skill.id);
                   await mutate(

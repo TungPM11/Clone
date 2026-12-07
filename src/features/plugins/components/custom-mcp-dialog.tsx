@@ -14,7 +14,11 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
-import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  type BeginRequest,
+  useGuardedDialog,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
 import {
   validateHeaderName,
   validateHttpsUrl,
@@ -50,11 +54,11 @@ export function customMcpErrors(values: {
 function CustomMcpForm({
   onSaved,
   onCancel,
-  onBusyChange,
+  beginRequest,
 }: {
   onSaved: () => void;
   onCancel: () => void;
-  onBusyChange: (busy: boolean) => void;
+  beginRequest: BeginRequest;
 }) {
   const { mutate } = useConnections();
   const nameRef = useRef<HTMLInputElement>(null);
@@ -63,6 +67,7 @@ function CustomMcpForm({
   const [url, setUrl] = useState("");
   const [headerName, setHeaderName] = useState("");
   const [secret, setSecret] = useState("");
+  const track = useRequestTracker(beginRequest);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -75,7 +80,7 @@ function CustomMcpForm({
       return;
     }
     setSubmitting(true);
-    onBusyChange(true);
+    const endRequest = track();
     setServerError(null);
     try {
       const connection = await createCustomMcp({
@@ -95,7 +100,7 @@ function CustomMcpForm({
       requestAnimationFrame(() => target.current?.focus());
     } finally {
       setSubmitting(false);
-      onBusyChange(false);
+      endRequest();
     }
   };
 
@@ -188,7 +193,7 @@ export function CustomMcpDialog({
         <CustomMcpForm
           onSaved={() => onOpenChange(false)}
           onCancel={() => dialog.onOpenChange(false)}
-          onBusyChange={dialog.setBusy}
+          beginRequest={dialog.beginRequest}
         />
       </DialogContent>
     </Dialog>

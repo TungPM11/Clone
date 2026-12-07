@@ -14,7 +14,11 @@ import {
 import { FieldGroup } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
-import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  type BeginRequest,
+  useGuardedDialog,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
 import { validateHttpsUrl, validateSecret } from "../lib/connection-state";
 import { putConnection } from "../lib/plugins-api";
 import type { CatalogEntry, GenericConnectionKind } from "../lib/types";
@@ -55,7 +59,7 @@ export function baseUrlError(value: string): string | null {
  * optional https base URL. The secret exists only in this component's state;
  * it is cleared after a successful save and dropped when the dialog closes
  * (the content unmounts). While saving, the inputs are read-only and the
- * owning dialog ignores close requests (`onBusyChange`); after a failure the
+ * owning dialog ignores close requests (`beginRequest`); after a failure the
  * focus goes back to the credential input.
  */
 export function CredentialForm({
@@ -66,7 +70,8 @@ export function CredentialForm({
   autoFocus,
   onSaved,
   onCancel,
-  onBusyChange,
+  beginRequest,
+  locked = false,
 }: {
   entry: ConnectableEntry;
   initialBaseUrl?: string;
@@ -76,12 +81,15 @@ export function CredentialForm({
   /** Called with the saved entry's row key. */
   onSaved: (key: string) => void;
   onCancel: () => void;
-  onBusyChange?: (busy: boolean) => void;
+  beginRequest?: BeginRequest;
+  /** Another request of the dialog runs (e.g. Disconnect): no save may start. */
+  locked?: boolean;
 }) {
   const { mutate } = useConnections();
   const secretRef = useRef<HTMLInputElement>(null);
   const [secret, setSecret] = useState("");
   const [baseUrl, setBaseUrl] = useState(initialBaseUrl);
+  const track = useRequestTracker(beginRequest);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const withBaseUrl = takesBaseUrl(entry.kind);
@@ -96,7 +104,7 @@ export function CredentialForm({
       return;
     }
     setSubmitting(true);
-    onBusyChange?.(true);
+    const endRequest = track();
     setServerError(null);
     try {
       const trimmedUrl = baseUrl.trim();
@@ -116,7 +124,7 @@ export function CredentialForm({
       requestAnimationFrame(() => secretRef.current?.focus());
     } finally {
       setSubmitting(false);
-      onBusyChange?.(false);
+      endRequest();
     }
   };
 
@@ -156,7 +164,7 @@ export function CredentialForm({
         </Button>
         <Button
           type="submit"
-          disabled={invalid || submitting}
+          disabled={invalid || submitting || locked}
           aria-busy={submitting || undefined}
         >
           {submitting && <Spinner data-icon="inline-start" />}
@@ -214,7 +222,7 @@ export function ConnectDialog({
               autoFocus
               onSaved={onSaved}
               onCancel={() => dialog.onOpenChange(false)}
-              onBusyChange={dialog.setBusy}
+              beginRequest={dialog.beginRequest}
             />
           </>
         )}

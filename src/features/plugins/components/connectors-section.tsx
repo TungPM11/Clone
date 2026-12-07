@@ -27,7 +27,11 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { useConnections } from "../hooks/use-connections";
-import { useGuardedDialog } from "../hooks/use-guarded-dialog";
+import {
+  type BeginRequest,
+  useGuardedDialog,
+  useRequestTracker,
+} from "../hooks/use-guarded-dialog";
 import {
   type ConnectorStatus,
   connectorHint,
@@ -85,18 +89,22 @@ function TokenForm({
   autoFocus,
   onSaved,
   onCancel,
-  onBusyChange,
+  beginRequest,
+  locked,
 }: {
   entry: ConnectorEntry;
   submitLabel: string;
   autoFocus?: boolean;
   onSaved: (provider: string) => void;
   onCancel: () => void;
-  onBusyChange: (busy: boolean) => void;
+  beginRequest: BeginRequest;
+  /** Another request of the dialog runs (e.g. Unlink): no save may start. */
+  locked: boolean;
 }) {
   const { mutate } = useConnections();
   const tokenRef = useRef<HTMLInputElement>(null);
   const [token, setToken] = useState("");
+  const track = useRequestTracker(beginRequest);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const tokenError = validateConnectorToken(token);
@@ -107,7 +115,7 @@ function TokenForm({
       return;
     }
     setSubmitting(true);
-    onBusyChange(true);
+    const endRequest = track();
     setServerError(null);
     try {
       await putConnector(entry.id, token.trim());
@@ -121,7 +129,7 @@ function TokenForm({
       requestAnimationFrame(() => tokenRef.current?.focus());
     } finally {
       setSubmitting(false);
-      onBusyChange(false);
+      endRequest();
     }
   };
 
@@ -153,7 +161,7 @@ function TokenForm({
         </Button>
         <Button
           type="submit"
-          disabled={tokenError !== null || submitting}
+          disabled={tokenError !== null || submitting || locked}
           aria-busy={submitting || undefined}
         >
           {submitting && <Spinner data-icon="inline-start" />}
@@ -212,13 +220,14 @@ function ConnectorDialog({
             )}
             {linked && <h3 className="font-medium text-xs">Replace token</h3>}
             <TokenForm
+              locked={dialog.busy}
               key={entry.id}
               entry={entry}
               submitLabel="Save"
               autoFocus={!linked || status.state === "unreadable"}
               onSaved={onDone}
               onCancel={() => dialog.onOpenChange(false)}
-              onBusyChange={dialog.setBusy}
+              beginRequest={dialog.beginRequest}
             />
             {linked && (
               <>
@@ -233,7 +242,8 @@ function ConnectorDialog({
                     title={`Unlink ${entry.name}?`}
                     description="The stored token is deleted. You can link the account again later."
                     fallbackError="Failed to unlink the account"
-                    onBusyChange={dialog.setBusy}
+                    disabled={dialog.busy}
+                    beginRequest={dialog.beginRequest}
                     action={async () => {
                       await deleteConnector(entry.id);
                       toast.success(`Unlinked ${entry.name}`);
