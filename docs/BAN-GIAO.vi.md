@@ -22,7 +22,7 @@ HPT là bản tùy biến của [v0.diy](https://github.com/SujalXplores/v0.diy)
 
 Tệp tiến độ của trang Plugins được viết trước khi merge; trạng thái merge mới nhất là tệp này.
 
-**Mục Projects giống v0** nằm ở nhánh `feat/projects` (tách từ `feat/visual-edit`; chưa push, chưa merge, chưa review độc lập). Thiết kế: [2026-12-07-projects-design.md](superpowers/specs/2026-12-07-projects-design.md).
+**Mục Projects giống v0** nằm ở nhánh `feat/projects` (tách từ `feat/visual-edit`; đã push, chưa tạo PR, chưa merge, chưa review độc lập). Thiết kế: [2026-12-07-projects-design.md](superpowers/specs/2026-12-07-projects-design.md).
 
 - Chạy được: thanh bên (Search, Projects, Drafts, cây project), thẻ xem trước khi rê chuột, nút "+" mở "Let's build <tên>", danh sách và trang từng project, tạo/đổi tên project, chuyển chat vào project, "View All". Chat mới trong project nhận **bản sao** code mới nhất của project.
 - Nút chưa có chức năng đều ghi "chưa có" hoặc hiện thông báo "Chưa có chức năng". Chủ dự án sẽ mô tả từng nút sau.
