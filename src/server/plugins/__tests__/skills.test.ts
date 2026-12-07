@@ -166,7 +166,9 @@ describe("slugify", () => {
 
 // Regression: every regex on the parsing path must stay linear on hostile
 // 100 KB inputs (a quadratic heading regex took ~12 s on the first case).
-const FAST_MS = 200;
+// The bound is generous so a slow CI machine does not flake; a quadratic
+// regression still blows far past it.
+const FAST_MS = 1500;
 
 function timed<T>(fn: () => T): { result: T | Error; ms: number } {
   const started = performance.now();

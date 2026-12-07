@@ -62,7 +62,10 @@ const entrySchema = z.object({
     .object({
       author: z.string(),
       installs: z.string(),
-      href: z.string(),
+      // Rendered as a link: https only.
+      href: z.string().refine((v) => URL.parse(v)?.protocol === "https:", {
+        message: "must be an https URL",
+      }),
       source: z.string(),
     })
     .optional(),
@@ -129,6 +132,14 @@ export function logoFilePath(dir: string, publicPath: string): string {
   return target;
 }
 
+function freezeEntry(entry: CatalogEntry): CatalogEntry {
+  Object.freeze(entry.logo);
+  if (entry.skill) {
+    Object.freeze(entry.skill);
+  }
+  return Object.freeze(entry);
+}
+
 function loadKind(kind: CatalogKind): CatalogEntry[] {
   assertKind(kind);
   let perDir = cache.get(currentDir);
@@ -158,6 +169,7 @@ function loadKind(kind: CatalogKind): CatalogEntry[] {
   if (!Array.isArray(raw)) {
     throw new Error(`Catalog file ${file} must contain a JSON array`);
   }
+  const seen = new Set<string>();
   const entries: CatalogEntry[] = raw.map((item, index) => {
     const parsed = entrySchema.safeParse(item);
     if (!parsed.success) {
@@ -172,12 +184,20 @@ function loadKind(kind: CatalogKind): CatalogEntry[] {
         `Catalog file ${file} entry ${index}: kind "${parsed.data.kind}" does not match "${kind}"`,
       );
     }
-    return parsed.data;
+    if (seen.has(parsed.data.id)) {
+      throw new Error(
+        `Catalog file ${file} entry ${index}: duplicate id "${parsed.data.id}"`,
+      );
+    }
+    seen.add(parsed.data.id);
+    return freezeEntry(parsed.data);
   });
-  const ordered = [
+  // Entries are shared by every caller through the cache: frozen, so a
+  // caller cannot change what the next request sees.
+  const ordered = Object.freeze([
     ...entries.filter((e) => e.featured),
     ...entries.filter((e) => !e.featured),
-  ];
+  ]) as CatalogEntry[];
   perDir.set(kind, ordered);
   return ordered;
 }

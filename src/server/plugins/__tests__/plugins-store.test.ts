@@ -13,9 +13,11 @@ import {
   listConnectionRowsForStatus,
   listConnections,
   listEnabledSkills,
+  listEnabledSkillsForPrompt,
   listEnvVarRowsForStatus,
   listEnvVars,
   listSkills,
+  SKILL_PROMPT_CONTENT_CHARS,
   SkillSlugTakenError,
   setSkillEnabled,
   upsertConnection,
@@ -258,6 +260,28 @@ describe("skills", () => {
     expect(list[0]?.content).toBe("Content of zeta");
     const summaries = await listSkills(a);
     expect(summaries.map((s) => s.slug)).toEqual(["zeta", "off", "alpha"]);
+  });
+
+  it("listEnabledSkillsForPrompt loads only a content prefix of each enabled skill", async () => {
+    const long = `${"日".repeat(SKILL_PROMPT_CONTENT_CHARS)}TAIL`;
+    await insertSkill(a, skill("zeta", { content: long }));
+    const off = await insertSkill(a, skill("off"));
+    await insertSkill(a, skill("alpha"));
+    await insertSkill(b, skill("theirs"));
+    await setSkillEnabled(a, off.id, false);
+    const list = await listEnabledSkillsForPrompt(a);
+    expect(list).toEqual([
+      {
+        name: "Name zeta",
+        description: "Desc zeta",
+        content: "日".repeat(SKILL_PROMPT_CONTENT_CHARS),
+      },
+      {
+        name: "Name alpha",
+        description: "Desc alpha",
+        content: "Content of alpha",
+      },
+    ]);
   });
 
   it("counts are per user", async () => {

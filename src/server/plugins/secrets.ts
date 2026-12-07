@@ -18,8 +18,13 @@ const HKDF_INFO = "hpt-plugin-secrets-v1";
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 const MAX_PLAINTEXT_LENGTH = 16_384;
+/**
+ * Longest token decryptSecret parses: a 16 384-character plaintext of
+ * 3-byte UTF-8 characters is 49 152 bytes, ~65 536 base64url characters,
+ * plus the IV, tag, prefix and dots. Anything longer is not ours.
+ */
+const MAX_TOKEN_LENGTH = 66_000;
 const DEV_DEFAULT_SECRET = "dev-secret-key-not-for-production";
-const MASK = "********";
 const BASE64URL = /^[A-Za-z0-9_-]*$/;
 
 export class SecretUnreadableError extends Error {
@@ -34,11 +39,16 @@ let cachedKey: { secret: string; key: Buffer } | undefined;
 function getKey(): Buffer {
   // Same rule as src/server/auth/auth.ts: the published default secret is
   // only acceptable in development (and test); anywhere else a missing
-  // AUTH_SECRET is a configuration error, never a silent weak key.
+  // AUTH_SECRET is a configuration error, never a silent weak key. A
+  // whitespace-only value counts as missing.
   const allowDefault =
     process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
-  const secret =
-    process.env.AUTH_SECRET || (allowDefault ? DEV_DEFAULT_SECRET : "");
+  const configured = process.env.AUTH_SECRET;
+  const secret = configured?.trim()
+    ? configured
+    : allowDefault
+      ? DEV_DEFAULT_SECRET
+      : "";
   if (!secret) {
     throw new Error("AUTH_SECRET is not set");
   }
@@ -90,7 +100,7 @@ export function encryptSecret(plain: string): string {
 
 export function decryptSecret(token: string): string {
   const key = getKey();
-  if (typeof token !== "string") {
+  if (typeof token !== "string" || token.length > MAX_TOKEN_LENGTH) {
     throw new SecretUnreadableError();
   }
   const parts = token.split(".");
@@ -123,8 +133,4 @@ export function decryptSecret(token: string): string {
   } catch {
     throw new SecretUnreadableError();
   }
-}
-
-export function maskSecret(plain: string): string {
-  return plain.length >= 12 ? `${MASK}${plain.slice(-4)}` : MASK;
 }

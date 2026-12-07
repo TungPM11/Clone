@@ -10,6 +10,9 @@ export const GET = handleRoute(
   async (_request: Request) => {
     const userId = await requireUserId();
     const rows = await listConnectionRowsForStatus(userId);
-    return Response.json({ connections: rows.map(toPublicConnection) });
+    return Response.json(
+      { connections: rows.map(toPublicConnection) },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   },
 );

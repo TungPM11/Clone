@@ -14,6 +14,9 @@ export const GET = handleRoute(
   async (_request: Request) => {
     const userId = await requireUserId();
     const rows = await listEnvVarRowsForStatus(userId);
-    return Response.json({ variables: rows.map(toPublicEnvVar) });
+    return Response.json(
+      { variables: rows.map(toPublicEnvVar) },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   },
 );

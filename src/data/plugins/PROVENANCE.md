@@ -19,7 +19,7 @@ Logos are served from `public/plugin-logos/<kind>/<id>.<light|dark>.svg`. Every 
 
 ## Written by hand (not captured)
 
-- `connector.json`: GitHub ("Link your GitHub account to HPT.") and Figma ("Paste links from Figma into HPT."); only their logos come from the page. The page's connector text is specific to the signed-in account and is not stored.
+- `connector.json`: GitHub ("Link your GitHub account to HPT.") and Figma ("Link your Figma account to HPT."); only their logos come from the page. The page's connector text is specific to the signed-in account and is not stored.
 - The two Environment Variables rows (npm, Environment Variables) are UI copy, not catalog data.
 
 No account-specific data (team name, user name, e-mail, connection state, plan prompts) is stored.

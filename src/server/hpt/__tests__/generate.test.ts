@@ -44,7 +44,7 @@ vi.mock("@/server/db/queries/hpt-store", async (importOriginal) => {
   };
 });
 
-// Lets a test make listEnabledSkills reject (the skills table failing).
+// Lets a test make listEnabledSkillsForPrompt reject (the skills table failing).
 const skillsStore = vi.hoisted(() => ({
   loadError: undefined as Error | undefined,
 }));
@@ -53,12 +53,12 @@ vi.mock("@/server/db/queries/plugins-store", async (importOriginal) => {
     await importOriginal<typeof import("@/server/db/queries/plugins-store")>();
   return {
     ...actual,
-    listEnabledSkills: (
-      ...args: Parameters<typeof actual.listEnabledSkills>
+    listEnabledSkillsForPrompt: (
+      ...args: Parameters<typeof actual.listEnabledSkillsForPrompt>
     ) =>
       skillsStore.loadError
         ? Promise.reject(skillsStore.loadError)
-        : actual.listEnabledSkills(...args),
+        : actual.listEnabledSkillsForPrompt(...args),
   };
 });
 

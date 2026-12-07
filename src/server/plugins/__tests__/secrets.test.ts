@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   decryptSecret,
   encryptSecret,
-  maskSecret,
   SecretUnreadableError,
 } from "../secrets";
 
@@ -171,8 +170,8 @@ describe("secrets", () => {
       },
     );
 
-    it.each(["", undefined])(
-      "an empty or missing AUTH_SECRET is treated as missing (%s)",
+    it.each(["", undefined, "   ", "\t\n"])(
+      "an empty, whitespace-only or missing AUTH_SECRET is treated as missing (%j)",
       (value) => {
         vi.stubEnv("NODE_ENV", "production");
         vi.stubEnv("AUTH_SECRET", value);
@@ -185,7 +184,11 @@ describe("secrets", () => {
       (env) => {
         vi.stubEnv("NODE_ENV", env);
         delete process.env.AUTH_SECRET;
-        expect(decryptSecret(encryptSecret("hello"))).toBe("hello");
+        const token = encryptSecret("hello");
+        expect(decryptSecret(token)).toBe("hello");
+        // A whitespace-only secret is "missing" too: same default key.
+        vi.stubEnv("AUTH_SECRET", "   ");
+        expect(decryptSecret(token)).toBe("hello");
       },
     );
 
@@ -199,14 +202,19 @@ describe("secrets", () => {
     );
   });
 
-  it("maskSecret hides all but at most the last 4 characters", () => {
-    expect(maskSecret("")).toBe("********");
-    expect(maskSecret("short")).toBe("********");
-    expect(maskSecret("12345678901")).toBe("********");
-    expect(maskSecret("123456789012")).toBe("********9012");
-    expect(maskSecret("sk-very-long-secret-value-abcd")).toBe("********abcd");
-    for (const value of ["", "a", "abcdefghijkl", "x".repeat(500)]) {
-      expect(maskSecret(value).length).toBeLessThanOrEqual(12);
+  it("the longest valid token decrypts; longer tokens are refused before parsing", () => {
+    // 16 384 three-byte characters: the largest plaintext encryptSecret takes.
+    const longest = encryptSecret("日".repeat(16_384));
+    expect(longest.length).toBeLessThanOrEqual(66_000);
+    expect(decryptSecret(longest)).toBe("日".repeat(16_384));
+
+    const huge = `v1.${"A".repeat(1_000_000)}`;
+    const split = vi.spyOn(String.prototype, "split");
+    try {
+      expect(() => decryptSecret(huge)).toThrow(SecretUnreadableError);
+      expect(split).not.toHaveBeenCalled();
+    } finally {
+      split.mockRestore();
     }
   });
 });

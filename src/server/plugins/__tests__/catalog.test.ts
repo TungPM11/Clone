@@ -211,6 +211,78 @@ describe("kind and id validation", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  function withCatalog(kind: CatalogKind, items: unknown[], run: () => void) {
+    const dir = mkdtempSync(join(tmpdir(), "catalog-"));
+    try {
+      for (const k of KINDS) {
+        writeFileSync(join(dir, `${k}.json`), "[]");
+      }
+      writeFileSync(join(dir, `${kind}.json`), JSON.stringify(items));
+      setCatalogDirForTests(dir);
+      run();
+    } finally {
+      setCatalogDirForTests(null);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  const mcpEntry = (id: string) => ({
+    id,
+    kind: "mcp",
+    name: id,
+    description: "",
+    serviceKey: id,
+    featured: false,
+    logo: { light: null, dark: null },
+  });
+
+  const skillEntry = (href: string) => ({
+    ...mcpEntry("s"),
+    kind: "skill",
+    skill: { author: "a", installs: "1K", href, source: "a/b" },
+  });
+
+  it("rejects a catalog file with a duplicate id", () => {
+    withCatalog("mcp", [mcpEntry("x"), mcpEntry("y"), mcpEntry("x")], () => {
+      expect(() => listCatalog("mcp", { offset: 0, limit: 1 })).toThrow(
+        /mcp.json entry 2: duplicate id "x"/,
+      );
+    });
+  });
+
+  it.each([
+    "http://skills.sh/a/b/c",
+    "javascript:alert(1)",
+    "//skills.sh/a",
+    "not a url",
+  ])("rejects a skill href that is not https (%s)", (href) => {
+    withCatalog("skill", [skillEntry(href)], () => {
+      expect(() => listCatalog("skill", { offset: 0, limit: 1 })).toThrow(
+        /skill.json entry 0: skill.href/,
+      );
+    });
+  });
+
+  it("returns frozen entries: callers cannot change the cache", () => {
+    setCatalogDirForTests(FIXTURE_DIR);
+    const [entry] = listCatalog("skill", { offset: 0, limit: 1 }).entries;
+    if (!entry) {
+      throw new Error("fixture skill missing");
+    }
+    const name = entry.name;
+    expect(Object.isFrozen(entry)).toBe(true);
+    expect(Object.isFrozen(entry.logo)).toBe(true);
+    expect(Object.isFrozen(entry.skill)).toBe(true);
+    expect(() => {
+      (entry as { name: string }).name = "changed";
+    }).toThrow(TypeError);
+    expect(() => {
+      (entry.logo as { light: string | null }).light = "/x";
+    }).toThrow(TypeError);
+    expect(getCatalogEntry("skill", entry.id)?.name).toBe(name);
+    setCatalogDirForTests(null);
+  });
 });
 
 describe("catalog (real data, default directory)", () => {
@@ -263,7 +335,7 @@ describe("catalog (real data, default directory)", () => {
     }
     expect(all("connector").map((e) => [e.name, e.description])).toEqual([
       ["GitHub", "Link your GitHub account to HPT."],
-      ["Figma", "Paste links from Figma into HPT."],
+      ["Figma", "Link your Figma account to HPT."],
     ]);
   });
 
@@ -317,13 +389,42 @@ describe("catalog (real data, default directory)", () => {
     expect(checked).toBeGreaterThan(1300);
   });
 
-  it("no committed data file contains the owner's account details", () => {
-    const files = readdirSync(DATA_DIR).filter(
-      (f) => f.endsWith(".json") || f.endsWith(".md"),
+  const LOGO_DIR = resolve(DATA_DIR, "../../../public/plugin-logos");
+
+  /** Every committed logo file, as its public path `/plugin-logos/...`. */
+  function logoFiles(): string[] {
+    return readdirSync(LOGO_DIR, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .flatMap((d) =>
+        readdirSync(join(LOGO_DIR, d.name)).map(
+          (file) => `/plugin-logos/${d.name}/${file}`,
+        ),
+      );
+  }
+
+  it("no logo file is orphaned: every file is referenced by an entry", () => {
+    const referenced = new Set(
+      everyEntry().flatMap((e) =>
+        [e.logo.light, e.logo.dark].filter((p): p is string => p !== null),
+      ),
     );
-    expect(files.length).toBeGreaterThanOrEqual(5);
+    const files = logoFiles();
+    expect(files.length).toBeGreaterThan(1300);
+    expect(files.filter((path) => !referenced.has(path))).toEqual([]);
+  });
+
+  it("no committed data file or logo contains the owner's account details", () => {
+    const files = [
+      ...readdirSync(DATA_DIR)
+        .filter((f) => f.endsWith(".json") || f.endsWith(".md"))
+        .map((f) => join(DATA_DIR, f)),
+      ...logoFiles().map((p) =>
+        join(LOGO_DIR, p.slice("/plugin-logos/".length)),
+      ),
+    ];
+    expect(files.length).toBeGreaterThan(1300);
     for (const file of files) {
-      const text = readFileSync(join(DATA_DIR, file), "utf8");
+      const text = readFileSync(file, "utf8");
       for (const needle of [
         /TungPM11/i,
         /tungp/i,

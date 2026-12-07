@@ -11,7 +11,7 @@ import {
   updateMessage,
   upsertFiles,
 } from "@/server/db/queries/hpt-store";
-import { listEnabledSkills } from "@/server/db/queries/plugins-store";
+import { listEnabledSkillsForPrompt } from "@/server/db/queries/plugins-store";
 import type { HptMessageStatus } from "@/server/db/schema";
 import { HttpError } from "@/server/http/errors";
 import { createFileBlockParser, type ParserEvent } from "./file-block-parser";
@@ -348,12 +348,8 @@ async function loadSkills(
     if (!chat) {
       return [];
     }
-    const rows = await listEnabledSkills(chat.user_id);
-    return rows.map((r) => ({
-      name: r.name,
-      description: r.description,
-      content: r.content,
-    }));
+    // Only a content prefix: the prompt shows short excerpts at most.
+    return await listEnabledSkillsForPrompt(chat.user_id);
   } catch {
     console.error("Could not load the enabled skills; continuing without them");
     return [];

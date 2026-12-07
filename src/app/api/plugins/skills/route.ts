@@ -28,7 +28,10 @@ export const GET = handleRoute(
   async (_request: Request) => {
     const userId = await requireUserId();
     const rows = await listSkills(userId);
-    return Response.json({ skills: rows.map(toPublicSkill) });
+    return Response.json(
+      { skills: rows.map(toPublicSkill) },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   },
 );
 

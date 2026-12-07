@@ -349,10 +349,37 @@ export async function listSkills(userId: string): Promise<SkillSummary[]> {
     .orderBy(asc(skills.created_at), asc(skills.slug));
 }
 
-/** Full rows including content, for the prompt builder. Server-side only. */
+/** Full rows including content, enabled skills only. Server-side only. */
 export async function listEnabledSkills(userId: string): Promise<SkillRow[]> {
   return getDb()
     .select(skillColumns)
+    .from(skills)
+    .where(and(eq(skills.user_id, userId), eq(skills.enabled, true)))
+    .orderBy(asc(skills.created_at), asc(skills.slug));
+}
+
+/**
+ * Characters of each skill's content the prompt builder loads. The prompt
+ * shows at most a ~400-character excerpt of the body (after the front
+ * matter) inside a total budget of `SKILLS_CHARS` (default 1 200), so the
+ * first 4 000 characters are plenty; skills can hold up to 100 KB.
+ */
+export const SKILL_PROMPT_CONTENT_CHARS = 4000;
+
+/**
+ * The enabled skills for the prompt builder, in order: name, description
+ * and only the first SKILL_PROMPT_CONTENT_CHARS characters of the content.
+ * Server-side only.
+ */
+export async function listEnabledSkillsForPrompt(
+  userId: string,
+): Promise<{ name: string; description: string; content: string }[]> {
+  return getDb()
+    .select({
+      name: skills.name,
+      description: skills.description,
+      content: sql<string>`left(${skills.content}, ${sql.raw(String(SKILL_PROMPT_CONTENT_CHARS))})`,
+    })
     .from(skills)
     .where(and(eq(skills.user_id, userId), eq(skills.enabled, true)))
     .orderBy(asc(skills.created_at), asc(skills.slug));

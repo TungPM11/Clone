@@ -15,7 +15,7 @@
     "id": "figma",
     "kind": "connector",
     "name": "Figma",
-    "description": "Paste links from Figma into HPT.",
+    "description": "Link your Figma account to HPT.",
     "serviceKey": "figma",
     "featured": false,
     "logo": {

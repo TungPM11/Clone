@@ -120,7 +120,7 @@ describe("GET /api/plugins/catalog", () => {
 });
 
 describe("next.config", () => {
-  it("serves logos with nosniff, a locked-down CSP and immutable cache", async () => {
+  it("serves logos with nosniff, a locked-down CSP and a one-day cache", async () => {
     const rules = (await nextConfig.headers?.()) ?? [];
     expect(rules).toHaveLength(1);
     expect(rules[0]).toEqual({
@@ -133,7 +133,7 @@ describe("next.config", () => {
         },
         {
           key: "Cache-Control",
-          value: "public, max-age=31536000, immutable",
+          value: "public, max-age=86400, stale-while-revalidate=604800",
         },
       ],
     });

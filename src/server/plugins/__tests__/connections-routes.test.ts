@@ -789,3 +789,11 @@ describe("connectors api", () => {
     ).toBe(400);
   });
 });
+
+describe("caching", () => {
+  it("the list is per user: Cache-Control private, no-store", async () => {
+    const res = await list();
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+});
