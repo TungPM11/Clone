@@ -1,5 +1,11 @@
 "use client";
 
+import {
+  Layers01Icon,
+  PaintBoardIcon,
+  SlidersHorizontalIcon,
+} from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -7,11 +13,16 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { VisualEdit } from "../hooks/use-visual-edit";
 import { ConfirmDialog } from "./confirm-dialog";
+import { EditIntro } from "./edit-intro";
 import { LayersTree } from "./layers-tree";
 import { StyleSections } from "./style-sections";
 import { ThemeList } from "./theme-list";
 
-const TABS = ["Edit", "Theme", "Layers"] as const;
+const TABS = [
+  { name: "Edit", icon: SlidersHorizontalIcon },
+  { name: "Theme", icon: PaintBoardIcon },
+  { name: "Layers", icon: Layers01Icon },
+] as const;
 
 function ContentField({ edit }: { edit: VisualEdit }) {
   const id = useId();
@@ -66,11 +77,7 @@ function ContentField({ edit }: { edit: VisualEdit }) {
 function EditTab({ edit }: { edit: VisualEdit }) {
   const element = edit.selected;
   if (!element) {
-    return (
-      <p className="p-3 text-muted-foreground text-xs">
-        Click an element in the preview to select it.
-      </p>
-    );
+    return <EditIntro />;
   }
   return (
     <>
@@ -152,7 +159,7 @@ export function EditPanel({
   edit: VisualEdit;
   onReload: () => void;
 }) {
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Edit");
+  const [tab, setTab] = useState<(typeof TABS)[number]["name"]>("Edit");
   return (
     <aside
       aria-label="Visual editor"
@@ -163,7 +170,7 @@ export function EditPanel({
         aria-label="Editor"
         className="flex shrink-0 border-b"
       >
-        {TABS.map((name) => (
+        {TABS.map(({ name, icon }) => (
           <button
             key={name}
             type="button"
@@ -171,10 +178,11 @@ export function EditPanel({
             aria-selected={tab === name}
             onClick={() => setTab(name)}
             className={cn(
-              "flex-1 border-transparent border-b-2 py-2 text-muted-foreground text-xs",
+              "flex flex-1 flex-col items-center gap-1 border-transparent border-b-2 py-2 text-muted-foreground text-xs",
               tab === name && "border-primary font-medium text-foreground",
             )}
           >
+            <HugeiconsIcon icon={icon} strokeWidth={2} className="size-4" />
             {name}
           </button>
         ))}

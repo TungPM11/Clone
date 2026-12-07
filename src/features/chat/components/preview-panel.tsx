@@ -3,6 +3,7 @@
 import {
   ArrowUpRight01Icon,
   ComputerIcon,
+  CursorRectangleSelection01Icon,
   Maximize01Icon,
   Minimize01Icon,
   RefreshIcon,
@@ -22,7 +23,13 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/features/visual-edit/components/confirm-dialog";
+import { EditMockup } from "@/features/visual-edit/components/edit-intro";
 import { EditPanel } from "@/features/visual-edit/components/edit-panel";
 import type { VisualEdit } from "@/features/visual-edit/hooks/use-visual-edit";
 import { useWindowEvent } from "@/hooks/use-window-event";
@@ -334,17 +341,34 @@ export function PreviewPanel({
             strokeWidth={2}
           />
         </WebPreviewNavigationButton>
-        <Button
-          size="sm"
-          variant={edit.isOn ? "default" : "ghost"}
-          className="max-md:hidden"
-          aria-pressed={edit.isOn}
-          title="Annotate and Design"
-          disabled={!edit.isOn && cannotEdit}
-          onClick={toggleEdit}
-        >
-          Edit
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="sm"
+              variant={edit.isOn ? "default" : "ghost"}
+              className="max-md:hidden"
+              aria-pressed={edit.isOn}
+              disabled={!edit.isOn && cannotEdit}
+              onClick={toggleEdit}
+            >
+              <HugeiconsIcon icon={CursorRectangleSelection01Icon} />
+              Edit
+            </Button>
+          </TooltipTrigger>
+          {/* The last rule hides the arrow, drawn for the dark tooltip. */}
+          <TooltipContent
+            side="bottom"
+            align="end"
+            sideOffset={6}
+            className="w-60 flex-col items-stretch gap-1 border bg-popover p-3 text-popover-foreground shadow-lg [&>span]:hidden"
+          >
+            <p className="font-medium text-sm">Annotate and Design</p>
+            <p className="text-muted-foreground">
+              Select and edit elements on the page
+            </p>
+            <EditMockup className="mt-2" />
+          </TooltipContent>
+        </Tooltip>
       </div>
 
       {target && failedLog !== null && <FailedBuildBanner log={failedLog} />}
