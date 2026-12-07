@@ -14,6 +14,50 @@ import { sourceHash } from "@/server/hpt/source-hash";
 import { badRequestError } from "@/server/http/errors";
 import { editProject, THEME_PATH, themeCss } from "./source-edit";
 
+/**
+ * The files as they were when editing of a build started, and as the last save
+ * left them. Element locations refer to the former, so each save applies the
+ * whole list of edits to it.
+ */
+interface Session {
+  hashes: Record<string, string>;
+  base: ProjectFile[];
+  written: ProjectFile[];
+}
+
+// Per process, kept across dev-mode reloads. After a restart the preview is
+// rebuilt from the stored files, so there is nothing to carry over.
+const store = globalThis as typeof globalThis & {
+  __hptEditSessions?: Map<string, Session>;
+};
+store.__hptEditSessions ??= new Map();
+const sessions = store.__hptEditSessions;
+
+export const endEditSession = (chatId: string) => sessions.delete(chatId);
+
+const sameFiles = (a: ProjectFile[], b: ProjectFile[]) => {
+  const contents = new Map(a.map((file) => [file.path, file.content]));
+  return (
+    a.length === b.length &&
+    b.every((file) => contents.get(file.path) === file.content)
+  );
+};
+
+const sameHashes = (a: Record<string, string>, b: Record<string, string>) =>
+  Object.keys({ ...a, ...b }).every((path) => a[path] === b[path]);
+
+/** The code element locations refer to: see `Session`. */
+export async function loadEditable(chatId: string, hashes?: Session["hashes"]) {
+  const stored = await loadProject(chatId);
+  const session = sessions.get(chatId);
+  // Only our own saves since the session began: use its starting point.
+  const ours =
+    session &&
+    (!hashes || sameHashes(session.hashes, hashes)) &&
+    sameFiles(session.written, stored);
+  return ours ? session.base : stored;
+}
+
 export async function loadProject(chatId: string): Promise<ProjectFile[]> {
   const { files } = await listFiles(chatId);
   return files.map(({ path, content }) => ({ path, content }));
@@ -33,8 +77,9 @@ function assertValues(changes: Change[]) {
 }
 
 /**
- * Applies the changes made on a preview built from `hashes`. Returns the files
- * that changed since that build (nothing is written then), or [] once saved.
+ * Makes the files what the build's code looks like with `changes`. Returns the
+ * files that changed otherwise since that build (nothing is written then), or
+ * [] once saved.
  */
 export async function saveVisualEdits(
   chatId: string,
@@ -42,7 +87,7 @@ export async function saveVisualEdits(
   hashes: Record<string, string>,
 ): Promise<string[]> {
   assertValues(changes);
-  const project = await loadProject(chatId);
+  const project = await loadEditable(chatId, hashes);
   const current = new Map(project.map((file) => [file.path, file.content]));
   const stale = (paths: Iterable<string>) =>
     [...new Set(paths)].filter((path) => {
@@ -84,5 +129,11 @@ export async function saveVisualEdits(
     throw badRequestError(rejected.error);
   }
   await replaceFiles(chatId, files);
+  // Read back: what the next save is compared with.
+  sessions.set(chatId, {
+    hashes,
+    base: project,
+    written: await loadProject(chatId),
+  });
   return [];
 }

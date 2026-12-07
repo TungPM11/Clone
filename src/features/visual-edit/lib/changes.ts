@@ -8,7 +8,7 @@ import {
   parseLoc,
 } from "@/lib/visual-edit/protocol";
 
-/** Unsaved edits: the list itself, undo/redo, and the build they belong to. */
+/** Edits made on the shown build: the list itself, undo/redo, and the build they belong to. */
 export interface EditState {
   changes: Change[];
   past: Change[][];
@@ -133,7 +133,7 @@ const storageKey = (chatId: string) => `hpt-edit:${chatId}`;
 export function saveState(
   chatId: string,
   state: EditState,
-  storage: Storage | undefined = globalThis.sessionStorage,
+  storage: Storage | undefined = globalThis.localStorage,
 ): void {
   try {
     if (state.changes.length === 0) {
@@ -149,7 +149,7 @@ export function saveState(
 
 export function loadState(
   chatId: string,
-  storage: Storage | undefined = globalThis.sessionStorage,
+  storage: Storage | undefined = globalThis.localStorage,
 ): EditState | null {
   try {
     const raw = storage?.getItem(storageKey(chatId));

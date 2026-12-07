@@ -77,6 +77,9 @@ export const updateFilesBodySchema = z.object({
 });
 
 export const visualEditBodySchema = z.object({
-  changes: z.array(changeSchema).min(1).max(MAX_CHANGES),
+  /** Every edit made on this build so far; empty after undoing them all. */
+  changes: z.array(changeSchema).max(MAX_CHANGES),
   hashes: hashesSchema,
+  /** Set when editing ends: rebuild the preview. */
+  build: z.boolean().default(false),
 });

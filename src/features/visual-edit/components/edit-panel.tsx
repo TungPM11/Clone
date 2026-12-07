@@ -135,19 +135,17 @@ function Actions({ edit }: { edit: VisualEdit }) {
         size="sm"
         variant="ghost"
         onClick={edit.reset}
-        disabled={!edit.isDirty}
+        disabled={!edit.hasChanges}
       >
         Reset
       </Button>
-      <Button
-        size="sm"
-        className="ml-auto"
-        onClick={edit.save}
-        disabled={!edit.isDirty || edit.isSaving}
+      <span
+        role="status"
+        className="ml-auto flex items-center gap-1 px-1 text-muted-foreground text-xs"
       >
         {edit.isSaving && <Spinner className="size-3.5" />}
-        Save
-      </Button>
+        {edit.isSaving ? "Saving…" : edit.hasChanges && "Saved to code"}
+      </span>
     </div>
   );
 }
@@ -206,7 +204,7 @@ export function EditPanel({
         open={edit.staleFiles !== null}
         onClose={edit.dismissStale}
         title="The code changed"
-        description={`${edit.staleFiles?.join(", ")} changed since this preview was built, so nothing was saved. Reloading drops your edits to those files and keeps the rest.`}
+        description={`${edit.staleFiles?.join(", ")} changed outside the editor, so that edit was not saved. Turn Edit off and on again to continue from the current code.`}
         cancel="Cancel"
         confirm="Reload preview"
         onConfirm={onReload}

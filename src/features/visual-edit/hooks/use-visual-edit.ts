@@ -44,12 +44,20 @@ function frameOrigin(frame: HTMLIFrameElement | null): string | null {
   return frame?.src ? new URL(frame.src).origin : null;
 }
 
-async function postEdits(url: string, state: EditState): Promise<SaveResult> {
+async function postEdits(
+  url: string,
+  state: EditState,
+  build: boolean,
+): Promise<SaveResult> {
   try {
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ changes: state.changes, hashes: state.hashes }),
+      body: JSON.stringify({
+        changes: state.changes,
+        hashes: state.hashes,
+        build,
+      }),
     });
     if (response.ok) {
       return {};
@@ -82,12 +90,13 @@ export function useVisualEdit({
   const [layers, setLayers] = useState<LayerNode[]>([]);
   const [theme, setTheme] = useState<ThemeVariable[]>([]);
   const [state, setState] = useState<EditState>(() => emptyState());
-  const [isSaving, setIsSaving] = useState(false);
+  const [saving, setSaving] = useState(0);
   const [staleFiles, setStaleFiles] = useState<string[] | null>(null);
-  // After a save the old page keeps showing the edits until the new build.
-  const keepPreviewRef = useRef(false);
+  // Saves run one after another, in the order the edits were made.
+  const queueRef = useRef(Promise.resolve());
   const [notes, setNotes] = useState<Note[]>([]);
-  const isDirty = state.changes.length > 0;
+  /** The code differs from the build on screen: do not reload under it. */
+  const hasChanges = state.changes.length > 0;
   // For what runs after an await, when `state` may be out of date.
   const stateRef = useRef(state);
   useEffect(() => {
@@ -112,7 +121,13 @@ export function useVisualEdit({
   const sendNotes = (list: Note[]) =>
     send({
       type: "hpt-edit:notes",
-      markers: list.map(({ loc, index }) => ({ loc, index })),
+      markers: list.map(({ loc, index, tag, text, comment }) => ({
+        loc,
+        index,
+        tag,
+        text,
+        comment,
+      })),
     });
 
   const storeNotes = (list: Note[]) => {
@@ -126,10 +141,34 @@ export function useVisualEdit({
     saveState(chatId, next);
   };
 
+  /** Writes the whole list to the code; on refusal goes back to `previous`. */
+  const persist = (next: EditState, previous: EditState, build = false) => {
+    setSaving((count) => count + 1);
+    queueRef.current = queueRef.current.then(async () => {
+      const result = await postEdits(url, next, build);
+      setSaving((count) => count - 1);
+      if (result.staleFiles) {
+        setStaleFiles(result.staleFiles);
+      } else if (result.error) {
+        toast.error(result.error);
+        if (!build) {
+          store(previous);
+          sendChanges(previous.changes);
+        }
+      } else {
+        onSaved();
+      }
+    });
+    return queueRef.current;
+  };
+
   const update = (next: EditState) => {
-    keepPreviewRef.current = false;
+    if (next === state) {
+      return;
+    }
     store(next);
     sendChanges(next.changes);
+    persist(next, state);
   };
 
   /** A drag on the page: kept only if the code can express it. */
@@ -153,14 +192,6 @@ export function useVisualEdit({
       setIsOn(true);
     }
   }, [chatId]);
-
-  useWindowEvent(
-    "beforeunload",
-    (event) => {
-      event.preventDefault();
-    },
-    { enabled: isDirty },
-  );
 
   useWindowEvent("message", (event) => {
     const frame = iframeRef.current;
@@ -188,22 +219,17 @@ export function useVisualEdit({
     } else {
       const moved = rebase(state, message.hashes);
       if (moved.staleFiles.length > 0) {
-        toast.warning(
-          `Dropped edits to files that changed: ${moved.staleFiles.join(", ")}`,
-        );
+        toast.info("The preview was rebuilt: undo starts again from here.");
       }
       store(moved.state);
       sendNotes(notes);
-      if (!keepPreviewRef.current) {
-        sendChanges(moved.state.changes);
-      }
+      sendChanges(moved.state.changes);
     }
   });
 
   /** Called when the frame (re)loads: starts the picker if editing is on. */
   const connect = () => {
     if (isOn) {
-      keepPreviewRef.current = false;
       send({ type: "hpt-edit:enable" });
     }
   };
@@ -216,11 +242,13 @@ export function useVisualEdit({
     }
   }, [isOn, iframeRef]);
 
+  /** Ends editing; the preview is rebuilt if the code changed. */
   const close = () => {
-    send({ type: "hpt-edit:disable" });
+    send({ type: "hpt-edit:disable", keep: hasChanges });
     setIsOn(false);
     setSelected(null);
     store(emptyState(state.hashes));
+    return hasChanges ? persist(state, state, true) : queueRef.current;
   };
 
   const { data: capabilities } = useSWR(
@@ -234,29 +262,10 @@ export function useVisualEdit({
     },
   );
 
-  const save = async () => {
-    setIsSaving(true);
-    const result = await postEdits(url, state);
-    setIsSaving(false);
-    const saved = !(result.staleFiles || result.error);
-    if (result.staleFiles) {
-      setStaleFiles(result.staleFiles);
-    } else if (result.error) {
-      toast.error(result.error);
-    } else {
-      keepPreviewRef.current = true;
-      store(emptyState(state.hashes));
-      setSelected(null);
-      toast.success("Saved. Rebuilding the preview…");
-      onSaved();
-    }
-    return saved;
-  };
-
   return {
     isOn,
-    isDirty,
-    isSaving,
+    hasChanges,
+    isSaving: saving > 0,
     selected,
     capabilities,
     layers,
@@ -269,7 +278,6 @@ export function useVisualEdit({
     open: () => setIsOn(true),
     close,
     connect,
-    save,
     notes,
     addNote: (element: SelectedElement, comment: string) => {
       if (notes.length >= MAX_NOTES) {
@@ -282,8 +290,6 @@ export function useVisualEdit({
     },
     removeNote: (id: string) =>
       storeNotes(notes.filter((note) => note.id !== id)),
-    clearNotes: () => storeNotes([]),
-    restoreNotes: storeNotes,
     add: (change: Change) => update(addChange(state, change)),
     undo: () => update(undo(state)),
     redo: () => update(redo(state)),

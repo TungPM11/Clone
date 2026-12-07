@@ -2,6 +2,7 @@
 
 import {
   AiMagicIcon,
+  Cancel01Icon,
   Delete02Icon,
   TextAlignCenterIcon,
   TextAlignLeftIcon,
@@ -235,6 +236,25 @@ function Toolbar({
         element={element}
         onDescribe={() => inputRef.current?.focus()}
       />
+      {edit.notes.map(
+        (note, number) =>
+          note.loc === element.loc &&
+          note.index === element.index && (
+            <div
+              key={note.id}
+              className="flex items-center gap-2 border-b py-0.5 pr-1.5 pl-3 text-xs"
+            >
+              <span className="min-w-0 flex-1 truncate" title={note.comment}>
+                {number + 1} · {note.comment}
+              </span>
+              <IconButton
+                label={`Remove comment ${number + 1}`}
+                icon={Cancel01Icon}
+                onClick={() => edit.removeNote(note.id)}
+              />
+            </div>
+          ),
+      )}
       <form
         className="flex items-center gap-2 p-1.5"
         onSubmit={(event) => {

@@ -46,12 +46,12 @@ let chatId: string;
 
 const context = () => ({ params: Promise.resolve({ chatId }) });
 const url = () => `http://app.test/api/chats/${chatId}/visual-edit`;
-const post = (changes: unknown[], hashes: object = HASHES) =>
+const post = (changes: unknown[], hashes: object = HASHES, build = false) =>
   POST(
     new Request(url(), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ changes, hashes }),
+      body: JSON.stringify({ changes, hashes, build }),
     }),
     context(),
   );
@@ -67,11 +67,32 @@ beforeEach(async () => {
 });
 
 describe("visual edit route", () => {
-  it("saves the edits and asks for a build", async () => {
-    const res = await post([style(H1)]);
-    expect(res.status).toBe(200);
+  it("writes at once and builds only when asked", async () => {
+    expect((await post([style(H1)])).status).toBe(200);
     expect((await stored())[0]).toContain('className="a text-[17px]"');
+    expect(mocks.requestBuild).not.toHaveBeenCalled();
+    expect((await post([style(H1)], HASHES, true)).status).toBe(200);
     expect(mocks.requestBuild).toHaveBeenCalledWith(chatId);
+  });
+
+  it("applies each list to the code as it was built", async () => {
+    await post([style(H1)]);
+    expect((await post([style(H1, "20px"), style(P)])).status).toBe(200);
+    expect((await stored())[0]).toContain('className="a text-[20px]"');
+    expect((await stored())[1]).toContain('className="b text-[17px]"');
+    // Undo of everything puts the files back, added ones included.
+    await post([{ kind: "theme", name: "--spacing", value: "1rem" }]);
+    expect((await post([])).status).toBe(200);
+    expect(await stored()).toEqual([APP, OTHER]);
+  });
+
+  it("refuses to overwrite a change made elsewhere meanwhile", async () => {
+    await post([style(H1)]);
+    const edited = [{ ...FILES[0], content: "// typed" }, FILES[1]];
+    await replaceFiles(chatId, edited as typeof FILES);
+    const res = await post([style(H1, "20px")]);
+    expect(res.status).toBe(409);
+    expect((await stored())[0]).toBe("// typed");
   });
 
   it("describes an element", async () => {

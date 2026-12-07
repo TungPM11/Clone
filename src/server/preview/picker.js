@@ -28,7 +28,7 @@
   let observer = null;
   let frame = 0;
   let placing = 0;
-  let markers = []; // [{ loc, index }] of the user's comments
+  let markers = []; // the user's comments: { loc, index, tag, text, comment }
   let markerBoxes = [];
   let hoverBox = null;
   let selectBox = null;
@@ -334,20 +334,35 @@
     }
   };
 
+  /** The commented element; after a rebuild its loc may have moved. */
+  const commented = ({ loc, index, tag, text }) => {
+    const same = (element) =>
+      element?.localName === tag &&
+      (text === null || originalText(element) === text);
+    const at = byLoc(loc)[index];
+    if (same(at)) {
+      return at;
+    }
+    return [...document.querySelectorAll(`${CSS.escape(tag)}[${ATTR}]`)].find(
+      same,
+    );
+  };
+
   const drawMarkers = () => {
     for (const box of markerBoxes) {
       box.remove();
     }
-    markerBoxes = markers.flatMap(({ loc, index }, number) => {
-      const element = byLoc(loc)[index];
+    markerBoxes = markers.flatMap((marker, number) => {
+      const element = commented(marker);
       if (!element?.getClientRects().length) {
         return [];
       }
-      const { top, left, width, height } = element.getBoundingClientRect();
+      const { top, right } = element.getBoundingClientRect();
+      const at = Math.max(0, Math.min(right + 6, window.innerWidth - 230));
       const box = outline(
-        `display:block;width:22px;height:22px;border-radius:50%;background:#2563eb;color:#fff;font:700 12px/22px system-ui;text-align:center;top:${top + height / 2 - 11}px;left:${left + width / 2 - 11}px`,
+        `display:block;max-width:224px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 10px;border-radius:11px;background:#2563eb;color:#fff;font:600 12px/22px system-ui;top:${Math.max(0, top - 24)}px;left:${at}px`,
       );
-      box.textContent = String(number + 1);
+      box.textContent = `${number + 1} · ${marker.comment}`;
       return [box];
     });
   };
@@ -558,7 +573,7 @@
     sendSelected();
   };
 
-  const disable = () => {
+  const disable = (keep) => {
     if (!enabled) {
       return;
     }
@@ -567,7 +582,11 @@
     cancelAnimationFrame(placing);
     observer.disconnect();
     observer = null;
-    restore();
+    if (!keep) {
+      restore();
+    }
+    touched = new Map();
+    moved = [];
     pending = { changes: [], css: [] };
     selected = null;
     markers = [];
@@ -591,7 +610,7 @@
     if (message?.type === "hpt-edit:enable") {
       enable();
     } else if (message?.type === "hpt-edit:disable") {
-      disable();
+      disable(message.keep);
     } else if (enabled && message?.type === "hpt-edit:notes") {
       markers = message.markers;
       drawMarkers();

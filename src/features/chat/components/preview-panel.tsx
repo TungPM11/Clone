@@ -28,7 +28,6 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { ConfirmDialog } from "@/features/visual-edit/components/confirm-dialog";
 import { EditMockup } from "@/features/visual-edit/components/edit-intro";
 import { EditPanel } from "@/features/visual-edit/components/edit-panel";
 import { SelectionToolbar } from "@/features/visual-edit/components/selection-toolbar";
@@ -117,7 +116,7 @@ function usePreviewTarget(
   chatId: string,
   initialTarget: PreviewTarget | null,
   revision: number,
-  /** Unsaved edits: a new build must not reload the page under them. */
+  /** Visual edits on screen: a new build must not reload the page under them. */
   frozen: boolean,
 ) {
   const [reloadKey, setReloadKey] = useState(0);
@@ -222,22 +221,19 @@ export function PreviewPanel({
   iframeRef,
   edit,
 }: PreviewPanelProps) {
-  const [isLeaving, setIsLeaving] = useState(false);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const { target, reloadKey, refresh, building, failedLog } = usePreviewTarget(
     chatId,
     initialTarget,
     revision,
-    edit.isDirty,
+    edit.hasChanges,
   );
   const cannotEdit = !target || isGenerating || building || failedLog !== null;
   const toggleEdit = () => {
-    if (!edit.isOn) {
-      edit.open();
-    } else if (edit.isDirty) {
-      setIsLeaving(true);
-    } else {
+    if (edit.isOn) {
       edit.close();
+    } else {
+      edit.open();
     }
   };
   const [isLoading, setIsLoading] = useState(true);
@@ -415,16 +411,6 @@ export function PreviewPanel({
         </div>
         {edit.isOn && <EditPanel edit={edit} onReload={reload} />}
       </div>
-
-      <ConfirmDialog
-        open={isLeaving}
-        onClose={() => setIsLeaving(false)}
-        title="Discard unsaved edits?"
-        description="Leaving edit mode throws away the changes you have not saved."
-        cancel="Keep editing"
-        confirm="Discard"
-        onConfirm={edit.close}
-      />
     </div>
   );
 }

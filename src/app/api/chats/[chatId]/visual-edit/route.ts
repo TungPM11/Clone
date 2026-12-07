@@ -6,7 +6,11 @@ import { acquireGeneration } from "@/server/hpt/generation-registry";
 import { badRequestError } from "@/server/http/errors";
 import { parseJsonBody, parseParam } from "@/server/http/request";
 import { handleRoute } from "@/server/http/route";
-import { loadProject, saveVisualEdits } from "@/server/visual-edit/save";
+import {
+  endEditSession,
+  loadEditable,
+  saveVisualEdits,
+} from "@/server/visual-edit/save";
 import { inspectElement } from "@/server/visual-edit/source-edit";
 
 type Context = RouteContext<"/api/chats/[chatId]/visual-edit">;
@@ -24,7 +28,7 @@ export const GET = handleRoute(
       throw badRequestError("The text is too long");
     }
     return Response.json(
-      inspectElement(await loadProject(chatId), loc, original),
+      inspectElement(await loadEditable(chatId), loc, original),
     );
   },
 );
@@ -34,7 +38,7 @@ export const POST = handleRoute(
   "Failed to save your edits",
   async (request: Request, { params }: Context) => {
     const { chatId } = await authorizeChatRoute(request, params);
-    const { changes, hashes } = await parseJsonBody(
+    const { changes, hashes, build } = await parseJsonBody(
       request,
       visualEditBodySchema,
     );
@@ -55,7 +59,10 @@ export const POST = handleRoute(
         { status: 409 },
       );
     }
-    requestBuild(chatId);
+    if (build) {
+      endEditSession(chatId);
+      requestBuild(chatId);
+    }
     return Response.json({});
   },
 );

@@ -129,9 +129,19 @@ export type PickerMessage = z.infer<typeof pickerMessageSchema>;
 
 export type AppMessage =
   | { type: "hpt-edit:enable" }
-  | { type: "hpt-edit:disable" }
+  /** `keep`: the edits are saved, leave them on screen until the rebuild. */
+  | { type: "hpt-edit:disable"; keep: boolean }
   /** Numbered markers for the comments, in order. */
-  | { type: "hpt-edit:notes"; markers: { loc: string; index: number }[] }
+  | {
+      type: "hpt-edit:notes";
+      markers: {
+        loc: string;
+        index: number;
+        tag: string;
+        text: string | null;
+        comment: string;
+      }[];
+    }
   | { type: "hpt-edit:select"; loc: string | null; index: number }
   /** The whole list of pending changes, not an increment. */
   | {
