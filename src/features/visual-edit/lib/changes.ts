@@ -31,6 +31,8 @@ function keyOf(change: Change): string {
       return `text ${change.loc} ${change.original}`;
     case "delete":
       return `delete ${change.loc}`;
+    case "move":
+      return `move ${change.loc} ${change.target} ${change.position}`;
     default:
       return `theme ${change.name}`;
   }

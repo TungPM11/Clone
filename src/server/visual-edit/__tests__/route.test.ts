@@ -81,6 +81,7 @@ describe("visual edit route", () => {
       text: true,
       deletable: true,
       locked: [],
+      siblings: expect.any(Array),
     });
   });
 

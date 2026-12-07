@@ -46,6 +46,13 @@ export const changeSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("delete"), loc: locSchema }),
   z.object({
+    kind: z.literal("move"),
+    loc: locSchema,
+    /** A sibling element of the same file to land next to. */
+    target: locSchema,
+    position: z.enum(["before", "after"]),
+  }),
+  z.object({
     kind: z.literal("theme"),
     name: z.string().max(60),
     value: z.string().max(32),
@@ -92,6 +99,12 @@ export const pickerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("hpt-edit:selected"),
     element: elementSchema.nullable(),
+  }),
+  z.object({
+    type: z.literal("hpt-edit:moved"),
+    loc: locSchema,
+    target: locSchema,
+    position: z.enum(["before", "after"]),
   }),
   z.object({
     type: z.literal("hpt-edit:layers"),

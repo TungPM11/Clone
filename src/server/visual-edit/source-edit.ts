@@ -17,6 +17,8 @@ export interface Capabilities {
   text: boolean;
   deletable: boolean;
   locked: EditProperty[];
+  /** Elements this one may be moved next to. */
+  siblings: string[];
 }
 
 export const THEME_PATH = "src/theme.css";
@@ -217,7 +219,13 @@ export function inspectElement(
   loc: string,
   original: string | null,
 ): Capabilities {
-  const none = { found: false, text: false, deletable: false, locked: [] };
+  const none = {
+    found: false,
+    text: false,
+    deletable: false,
+    locked: [],
+    siblings: [],
+  };
   const target = parseLoc(loc);
   const file = files.find((item) => item.path === target?.path);
   const program = file && parseFile(file.content);
@@ -239,6 +247,14 @@ export function inspectElement(
         findLiterals(files, original).length === 1),
     deletable: isDeletable(parent),
     locked: lockedProperties(element),
+    siblings: isDeletable(parent)
+      ? ((parent as Node).children as Node[])
+          .filter((child) => child.type === "JSXElement" && child !== element)
+          .map(
+            ({ loc: at }) =>
+              `${target?.path}:${at.start.line}:${at.start.column}`,
+          )
+      : [],
   };
 }
 
@@ -261,6 +277,89 @@ function jsxText(element: Node, content: string, value: string): Splice {
 const jsxAttributeValue = (value: string) =>
   /["\n]|&#?\w+;/.test(value) ? `{${JSON.stringify(value)}}` : `"${value}"`;
 
+/** What a child of an element renders, without its indentation. */
+function slotOf(child: Node, content: string) {
+  const isComment =
+    child.type === "JSXExpressionContainer" &&
+    (child.expression as Node).type === "JSXEmptyExpression";
+  const raw = content.slice(child.start, child.end);
+  if (isComment || (child.type === "JSXText" && raw.trim() === "")) {
+    return null;
+  }
+  if (child.type !== "JSXText") {
+    return { node: child, start: child.start, end: child.end };
+  }
+  return {
+    node: child,
+    start: child.start + raw.length - raw.trimStart().length,
+    end: child.end - (raw.length - raw.trimEnd().length),
+  };
+}
+
+/** The text of `[start, end]` once the splices inside it are applied. */
+function splice(
+  content: string,
+  list: Splice[],
+  start = 0,
+  end = content.length,
+) {
+  let text = content.slice(start, end);
+  for (const item of [...list].sort((a, b) => b.start - a.start)) {
+    text =
+      text.slice(0, item.start - start) +
+      item.text +
+      text.slice(item.end - start);
+  }
+  return text;
+}
+
+interface Move {
+  element: Node;
+  target: Node;
+  after: boolean;
+}
+
+/**
+ * Reorders the children of one element: each place gets what now belongs
+ * there, with the other edits inside it, so whitespace and comments stay put.
+ */
+function reorder(
+  content: string,
+  parent: Node,
+  moves: Move[],
+  list: Splice[],
+): Splice[] {
+  const slots = (parent.children as Node[]).flatMap(
+    (child) => slotOf(child, content) ?? [],
+  );
+  const order = [...slots];
+  for (const { element, target, after } of moves) {
+    const from = order.findIndex((slot) => slot.node === element);
+    const [moved] = order.splice(from, 1);
+    const to = order.findIndex((slot) => slot.node === target);
+    order.splice(after ? to + 1 : to, 0, moved as (typeof slots)[number]);
+  }
+  const inside = (item: Splice, slot: { start: number; end: number }) =>
+    item.start >= slot.start && item.end <= slot.end;
+  const placed = slots.map((slot, index) => {
+    const source = order[index] as (typeof slots)[number];
+    return {
+      start: slot.start,
+      end: slot.end,
+      text: splice(
+        content,
+        list.filter((item) => inside(item, source)),
+        source.start,
+        source.end,
+      ),
+    };
+  });
+  return [
+    ...list.filter((item) => !slots.some((slot) => inside(item, slot))),
+    ...placed,
+  ];
+}
+
 export type EditResult =
   | { ok: true; files: Map<string, string> }
   | { ok: false; loc: string; reason: string };
@@ -272,32 +371,71 @@ export function editProject(
   changes: ElementChange[],
 ): EditResult {
   const splices = new Map<string, Splice[]>();
-  const add = (path: string, splice: Splice) => {
+  const add = (path: string, next: Splice) => {
     // Two elements can show one literal: write that range once, last wins.
     const others = (splices.get(path) ?? []).filter(
-      (item) => item.start !== splice.start || item.end !== splice.end,
+      (item) => item.start !== next.start || item.end !== next.end,
     );
-    splices.set(path, [...others, splice]);
+    splices.set(path, [...others, next]);
   };
   const programs = new Map<string, Node | null>();
 
-  const byLoc = Map.groupBy(changes, (change) => change.loc);
-  for (const [loc, group] of byLoc) {
-    const fail = (reason: string): EditResult => ({ ok: false, loc, reason });
+  const moves = new Map<string, Map<Node, Move[]>>();
+  const locate = (loc: string) => {
     const target = parseLoc(loc);
     const file = files.find((item) => item.path === target?.path);
     if (!(target && file)) {
-      return fail("The file of this element no longer exists.");
+      return null;
     }
     if (!programs.has(file.path)) {
       programs.set(file.path, parseFile(file.content));
     }
     const program = programs.get(file.path);
     const found = program && findElement(program, target.line, target.column);
+    return found ? { ...found, file } : null;
+  };
+
+  for (const change of changes) {
+    if (change.kind !== "move") {
+      continue;
+    }
+    const moved = locate(change.loc);
+    const next = locate(change.target);
+    const parent = moved?.parent;
+    if (
+      !(moved && next && parent && isDeletable(parent)) ||
+      next.parent !== parent ||
+      next.element === moved.element
+    ) {
+      return {
+        ok: false,
+        loc: change.loc,
+        reason: "These elements cannot change places.",
+      };
+    }
+    const parents = moves.get(moved.file.path) ?? new Map<Node, Move[]>();
+    parents.set(parent, [
+      ...(parents.get(parent) ?? []),
+      {
+        element: moved.element,
+        target: next.element,
+        after: change.position === "after",
+      },
+    ]);
+    moves.set(moved.file.path, parents);
+  }
+
+  const byLoc = Map.groupBy(
+    changes.filter((change) => change.kind !== "move"),
+    (change) => change.loc,
+  );
+  for (const [loc, group] of byLoc) {
+    const fail = (reason: string): EditResult => ({ ok: false, loc, reason });
+    const found = locate(loc);
     if (!found) {
       return fail("This element is no longer in the code.");
     }
-    const { element, parent } = found;
+    const { element, parent, file } = found;
 
     if (group.some((change) => change.kind === "delete")) {
       if (!isDeletable(parent)) {
@@ -355,25 +493,28 @@ export function editProject(
   }
 
   const result = new Map<string, string>();
-  for (const [path, list] of splices) {
-    let content = files.find((item) => item.path === path)?.content ?? "";
-    const deleted = list.filter((splice) => splice.isDelete);
+  for (const path of new Set([...splices.keys(), ...moves.keys()])) {
+    const source = files.find((item) => item.path === path)?.content ?? "";
+    const list = splices.get(path) ?? [];
+    const deleted = list.filter((item) => item.isDelete);
     // An edit inside a removed element has nothing left to change.
-    const kept = list.filter(
-      (splice) =>
+    let kept = list.filter(
+      (item) =>
         !deleted.some(
           (outer) =>
-            outer !== splice &&
-            splice.start >= outer.start &&
-            splice.end <= outer.end,
+            outer !== item &&
+            item.start >= outer.start &&
+            item.end <= outer.end,
         ),
     );
-    for (const splice of kept.sort((a, b) => b.start - a.start)) {
-      content =
-        content.slice(0, splice.start) +
-        splice.text +
-        content.slice(splice.end);
+    // Innermost first, so a moved block takes its own reordering with it.
+    const parents = [...(moves.get(path) ?? [])].sort(
+      ([a], [b]) => a.end - a.start - (b.end - b.start),
+    );
+    for (const [parent, group] of parents) {
+      kept = reorder(source, parent, group, kept);
     }
+    const content = splice(source, kept);
     if (!parseFile(content)) {
       return {
         ok: false,

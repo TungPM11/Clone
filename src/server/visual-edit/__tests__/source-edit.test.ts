@@ -215,3 +215,76 @@ export default function App() {
     expect(next.match(/:root/g)).toHaveLength(1);
   });
 });
+
+describe("moving an element", () => {
+  const list = `export default function App() {
+  return (
+    <main>
+      <h1>One</h1>
+      {/* note */}
+      {extra}
+      <p className="a">Two</p>
+      <section>
+        <b>x</b>
+        <i>y</i>
+      </section>
+    </main>
+  );
+}
+`;
+  const move = (tag: string, target: string, position: "before" | "after") => ({
+    kind: "move",
+    loc: loc(list, tag),
+    target: loc(list, target),
+    position,
+  });
+  const order = (code: string) =>
+    [...code.matchAll(/<(h1|p|section|b|i)\b|\{extra\}/g)].map(
+      (match) => match[1] ?? "extra",
+    );
+  const run = (changes: unknown[]) =>
+    edited(app(list), changes as never).get("src/App.tsx") ?? "";
+
+  it("reorders siblings and keeps what sits between them in order", () => {
+    const out = run([move("p ", "h1", "before")]);
+    expect(order(out)).toEqual(["p", "h1", "extra", "section", "b", "i"]);
+    expect(out).toContain("{/* note */}");
+    expect(order(run([move("h1", "p ", "after")]))).toEqual([
+      "extra",
+      "p",
+      "h1",
+      "section",
+      "b",
+      "i",
+    ]);
+  });
+
+  it("carries other edits along, at any depth", () => {
+    const out = run([
+      move("i>", "b>", "before"),
+      move("section", "h1", "before"),
+      {
+        kind: "style",
+        loc: loc(list, "p "),
+        property: "color",
+        value: "#000000",
+      },
+      move("p ", "section", "before"),
+    ]);
+    expect(order(out)).toEqual(["p", "section", "i", "b", "h1", "extra"]);
+    expect(out).toContain('<p className="a text-[#000000]">Two</p>');
+  });
+
+  it("refuses elements that are not siblings", () => {
+    const result = editProject(app(list), [
+      move("b>", "h1", "before"),
+    ] as never);
+    expect(result.ok).toBe(false);
+  });
+
+  it("lists the siblings an element may move next to", () => {
+    expect(inspectElement(app(list), loc(list, "b>"), null).siblings).toEqual([
+      loc(list, "i>"),
+    ]);
+  });
+});

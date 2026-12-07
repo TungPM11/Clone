@@ -3,6 +3,7 @@ import {
   Cursor01Icon,
   CursorPointer01Icon,
   FloppyDiskIcon,
+  Move01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ export function EditMockup({ className }: { className?: string }) {
 
 const HINTS = [
   { icon: CursorPointer01Icon, action: "Click", rest: "to select element" },
+  { icon: Move01Icon, action: "Ctrl/Alt + Drag", rest: "to move element" },
   { icon: Cancel01Icon, action: "Esc", rest: "to clear selection" },
   { icon: FloppyDiskIcon, action: "Save", rest: "to write it to the code" },
 ];

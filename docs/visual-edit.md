@@ -19,6 +19,7 @@ Nút **Edit** trên thanh preview (ẩn trên màn hình hẹp dưới 768px).
 - **Edit**: nội dung chữ, kiểu chữ, màu, nền, bố cục, viền, hiển thị, bóng của phần tử đang chọn.
 - **Theme**: màu, spacing, cỡ chữ của cả trang; ghi vào cuối `src/theme.css`, CSS viết tay phía trên được giữ.
 - **Layers**: cây phần tử, bấm để chọn.
+- **Ctrl hoặc Alt + kéo** (Mac: cả Cmd): đổi thứ tự phần tử giữa các phần tử cùng cấp trong cùng tệp; vạch xanh cho biết chỗ sẽ thả.
 - Undo, Redo, Delete, Reset, Save. Thay đổi chưa lưu được giữ khi tải lại tab; trong lúc đó ô chat bị khóa.
 
 ## Cách hoạt động
@@ -33,4 +34,4 @@ Nút **Edit** trên thanh preview (ẩn trên màn hình hẹp dưới 768px).
 - Chữ lấy từ dữ liệu chỉ sửa được khi khớp đúng một chuỗi trong `src/`. Nếu chuỗi đó thực ra dùng để so sánh trong mã (không phải để hiển thị), sửa chữ sẽ đổi cả logic.
 - Phần tử trong vòng lặp dùng chung mã: đổi style áp cho tất cả.
 - Đổi style áp cho mọi độ rộng và chế độ tối; biến thể `hover:`, `focus:` được giữ.
-- Chưa có: "Describe a change" gửi cho AI, kéo thả, thay ảnh, chụp màn hình, Publish.
+- Chưa có: "Describe a change" gửi cho AI, chuyển phần tử sang khung chứa khác, thay ảnh, chụp màn hình, Publish.

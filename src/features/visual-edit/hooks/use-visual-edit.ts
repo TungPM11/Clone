@@ -86,6 +86,11 @@ export function useVisualEdit({
   // After a save the old page keeps showing the edits until the new build.
   const keepPreviewRef = useRef(false);
   const isDirty = state.changes.length > 0;
+  // For what runs after an await, when `state` may be out of date.
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const send = (message: AppMessage) => {
     const frame = iframeRef.current;
@@ -111,6 +116,18 @@ export function useVisualEdit({
     keepPreviewRef.current = false;
     store(next);
     sendChanges(next.changes);
+  };
+
+  /** A drag on the page: kept only if the code can express it. */
+  const move = async (change: Extract<Change, { kind: "move" }>) => {
+    const found = await requestJson<Capabilities>(
+      `${url}?${new URLSearchParams({ loc: change.loc })}`,
+    ).catch(() => null);
+    if (found?.siblings.includes(change.target)) {
+      update(addChange(stateRef.current, change));
+    } else {
+      toast.error("That element cannot move there. Ask for it in the chat.");
+    }
   };
 
   // Edits left over from before a navigation: bring edit mode back with them.
@@ -150,6 +167,9 @@ export function useVisualEdit({
       setLayers(message.tree);
     } else if (message.type === "hpt-edit:theme") {
       setTheme(message.variables);
+    } else if (message.type === "hpt-edit:moved") {
+      const { loc, target, position } = message;
+      move({ kind: "move", loc, target, position });
     } else {
       const moved = rebase(state, message.hashes);
       if (moved.staleFiles.length > 0) {
