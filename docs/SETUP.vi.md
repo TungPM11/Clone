@@ -2,7 +2,7 @@
 
 Tài liệu này dành cho bạn khi có một máy Windows mới và muốn làm tiếp dự án HPT. Làm lần lượt từng bước. Mọi lệnh chạy trong **PowerShell** (mở bằng Start, gõ `PowerShell`).
 
-> **Quan trọng, làm ở máy cũ trước khi chuyển.** Nhánh `feat/plugins-platform` trên GitHub hiện chỉ có công việc đến hết Task 4. Các Task 5 đến 13 mới chỉ nằm trên máy cũ. Ở máy cũ, mở thư mục dự án và đẩy nhánh lên: `git push origin feat/plugins-platform`. Nếu không, máy mới sẽ thiếu phần lớn trang Plugins.
+> **Tình trạng (2026-12-07):** nhánh `main` trên GitHub đã có đầy đủ (thương hiệu HPT, mô hình chạy trên máy, môi trường build Docker, trang Plugins). Chỉ cần tải `main`. Việc còn lại và cách làm tiếp nằm trong [BAN-GIAO.vi.md](BAN-GIAO.vi.md).
 >
 > Những thứ **không** tự chuyển sang máy mới: file `.env.local`, dữ liệu trong cơ sở dữ liệu (tài khoản, các cuộc chat), mô hình Ollama đã tải, và bộ nhớ/lịch sử của Claude. Máy mới bắt đầu sạch, bạn tạo lại tài khoản thử.
 
@@ -74,7 +74,7 @@ git config --global user.name "Tên của bạn"
 git config --global user.email "email-cua-ban@example.com"
 ```
 
-## 2. Tải mã nguồn và chọn đúng nhánh
+## 2. Tải mã nguồn
 
 Chọn một thư mục làm việc (ví dụ `D:\AI`), rồi:
 
@@ -84,22 +84,19 @@ git clone https://github.com/TungPM11/Clone.git "HPT Project"
 cd "D:\AI\HPT Project"
 ```
 
-Kho mã có ba nhánh:
+Sau khi clone, bạn đang ở nhánh `main`, là nhánh đầy đủ nhất. Pull request #1 (mô hình trên máy) và #2 (trang Plugins) đã được merge vào đây. Hai nhánh cũ `feat/local-model-sandbox` và `feat/plugins-platform` không cần dùng nữa.
 
-| Nhánh | Nội dung |
-|---|---|
-| `main` | Chỉ là bản gốc đã đổi tên thương hiệu thành HPT. Chưa có mô hình chạy trên máy. |
-| `feat/local-model-sandbox` | HPT chạy được với mô hình AI trên máy (Ollama) và môi trường build Docker. Đây là pull request #1 (chưa merge). |
-| `feat/plugins-platform` | Mọi thứ của nhánh trên cộng với trang Plugins. **Đầy đủ nhất, dùng nhánh này.** |
-
-Chuyển sang nhánh nên dùng:
+Nếu đã clone từ trước, cập nhật bằng:
 
 ```powershell
-git switch feat/plugins-platform
-git log --oneline -3
+git switch main
 ```
 
-Dòng đầu của `git log` phải là commit mới nhất của công việc Plugins (nếu bạn đã đẩy từ máy cũ, nó sẽ là commit cuối về tài liệu/ghi chép tiến độ).
+```powershell
+git pull origin main
+```
+
+Sau mỗi lần cập nhật, chạy lại `install` (bước 3) và `db:migrate` (bước 4.3).
 
 ## 3. Cài thư viện (dùng pnpm 10)
 
@@ -207,7 +204,13 @@ npx -y pnpm@10.34.9 check
 node node_modules/typescript/bin/tsc --noEmit
 ```
 
-Kết quả mong đợi: tất cả kiểm thử đạt (hiện 747 đạt, 9 bỏ qua), `check` không có lỗi (có vài cảnh báo cũ, bình thường), `tsc` không in gì. Bộ kiểm thử Docker thật (cần ảnh ở bước 4.4) chạy bằng `npx -y pnpm@10.34.9 test:e2e`.
+Kết quả mong đợi: tất cả kiểm thử đạt (lúc merge: 872 đạt, 9 bỏ qua), `check` không có lỗi (có vài cảnh báo cũ, bình thường), `tsc` không in gì. Bộ kiểm thử Docker thật (cần ảnh ở bước 4.4) chạy bằng `npx -y pnpm@10.34.9 test:e2e`.
+
+CI trên GitHub còn chạy kiểm tra React Doctor. Chạy trước khi tạo pull request (cảnh báo thì được, lỗi thì CI đỏ):
+
+```powershell
+npx -y pnpm@10.34.9 lint:react
+```
 
 Mỗi lần `git commit`, công cụ Husky tự chạy Biome để định dạng file; nếu nó sửa file, hãy `git add` lại rồi commit lần nữa.
 
@@ -235,17 +238,11 @@ Mỗi lần `git commit`, công cụ Husky tự chạy Biome để định dạn
 
 Trên máy mới, Claude **không** nhớ cuộc trò chuyện cũ: bộ nhớ và lịch sử chat của Claude không đi theo từ máy này sang máy khác. Nguồn sự thật là các tài liệu nằm trong kho mã, nên cách làm tiếp là để Claude đọc chúng.
 
-1. Mở ứng dụng Claude, tạo một phiên mới và chọn thư mục dự án `D:\AI\HPT Project` (nhánh `feat/plugins-platform`).
+1. Mở ứng dụng Claude, tạo một phiên mới và chọn thư mục dự án `D:\AI\HPT Project` (nhánh `main`).
 2. Gửi câu sau (có thể sao chép nguyên văn):
 
-   > Đọc `docs/superpowers/plans/2026-12-06-plugins-platform-progress.md` và `docs/superpowers/specs/2026-12-06-plugins-roadmap.md`, rồi cho tôi biết công việc đang ở đâu và bước tiếp theo là gì. Trả lời bằng tiếng Việt.
+   > Đọc `docs/BAN-GIAO.vi.md` rồi cho tôi biết công việc đang ở đâu và bước tiếp theo là gì. Trả lời bằng tiếng Việt.
 
-3. File tiến độ ghi trạng thái từng task, các quyết định đã chốt, các lỗi nhỏ còn hoãn và ghi chú môi trường. File lộ trình ghi ý định của bạn cho hai dự án sau.
-4. Thứ tự công việc còn lại:
-   1. **Dự án 1 (nền tảng Plugins):** review tổng thể cả nhánh `feat/plugins-platform`, xử lý các lỗi nhỏ còn hoãn mà bạn thấy đáng làm, rồi hoàn tất và merge (cả pull request #1 của nhánh `feat/local-model-sandbox`, vì nhánh Plugins xây trên đó).
-   2. **Dự án 2 (dịch vụ đã kết nối dùng được trong trang web được tạo, gọi trực tiếp từ trình duyệt):** bắt đầu bằng quy trình brainstorming của Superpowers (nói với Claude: "dùng brainstorming cho dự án 2 theo file lộ trình"), rồi viết thiết kế, được bạn duyệt, rồi lập kế hoạch và làm.
-   3. **Dự án 3 (mô hình gọi công cụ qua MCP):** làm sau dự án 2, cũng bằng quy trình brainstorming, thiết kế, kế hoạch.
-5. Không bắt đầu viết mã của dự án 2 hoặc 3 trước khi bạn duyệt bản thiết kế.
-6. Claude chỉ nên đẩy mã lên GitHub hoặc cài phần mềm lớn khi bạn đồng ý rõ ràng.
+3. Tệp bàn giao ghi việc đã xong, việc còn lại, các câu hỏi còn mở và quy tắc làm việc, kèm đường dẫn tới các tài liệu chi tiết.
 
-Mẹo: cuối mỗi phiên làm việc, yêu cầu Claude cập nhật file tiến độ trong kho mã rồi commit, để phiên sau (hoặc máy khác) đọc được.
+Mẹo: cuối mỗi phiên làm việc, yêu cầu Claude cập nhật tệp bàn giao rồi commit, để phiên sau (hoặc máy khác) đọc được.
