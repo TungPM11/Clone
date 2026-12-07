@@ -21,7 +21,7 @@ const PRIVATE_OPTION: PrivacyOption = {
   icon: SquareLock02Icon,
 };
 
-export const PRIVACY_OPTIONS: readonly PrivacyOption[] = [
+const PRIVACY_OPTIONS: readonly PrivacyOption[] = [
   PRIVATE_OPTION,
   {
     value: "public",
@@ -53,8 +53,4 @@ export function getPrivacyOption(privacy: ChatPrivacy): PrivacyOption {
   return (
     PRIVACY_OPTIONS.find((option) => option.value === privacy) ?? PRIVATE_OPTION
   );
-}
-
-export function isChatPrivacy(value: string): value is ChatPrivacy {
-  return PRIVACY_OPTIONS.some((option) => option.value === value);
 }

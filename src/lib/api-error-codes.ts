@@ -1,10 +1,7 @@
 export const API_ERROR_CODES = {
   unauthorized: "unauthorized",
   rateLimited: "rate_limited",
-  v0ApiKeyRequired: "v0_api_key_required",
-  v0ApiKeyInvalid: "v0_api_key_invalid",
-  migrationRequired: "migration_required",
-  legacyChat: "legacy_chat",
+  modelUnavailable: "model_unavailable",
 } as const;
 
 export type ApiErrorCode =
@@ -15,11 +12,4 @@ export interface ApiErrorBody {
   message?: string;
   code?: ApiErrorCode;
   details?: string;
-}
-
-export function isApiKeyErrorCode(code: string | undefined): boolean {
-  return (
-    code === API_ERROR_CODES.v0ApiKeyRequired ||
-    code === API_ERROR_CODES.v0ApiKeyInvalid
-  );
 }

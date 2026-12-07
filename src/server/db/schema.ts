@@ -1,5 +1,14 @@
 import type { InferSelectModel } from "drizzle-orm";
-import { pgTable, timestamp, unique, uuid, varchar } from "drizzle-orm/pg-core";
+import {
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  varchar,
+} from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().notNull().defaultRandom(),
@@ -33,3 +42,53 @@ export const chat_ownerships = pgTable(
 );
 
 export type ChatOwnership = InferSelectModel<typeof chat_ownerships>;
+
+export type HptMessageRole = "user" | "assistant";
+export type HptMessageStatus = "streaming" | "done" | "error" | "stopped";
+
+export const hpt_chats = pgTable("hpt_chats", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  user_id: uuid("user_id")
+    .notNull()
+    .references(() => users.id),
+  title: varchar("title", { length: 255 }),
+  created_at: timestamp("created_at", { precision: 3 }).notNull().defaultNow(),
+  updated_at: timestamp("updated_at", { precision: 3 }).notNull().defaultNow(),
+});
+
+export type HptChat = InferSelectModel<typeof hpt_chats>;
+
+export const hpt_messages = pgTable("hpt_messages", {
+  id: uuid("id").primaryKey().notNull().defaultRandom(),
+  chat_id: uuid("chat_id")
+    .notNull()
+    .references(() => hpt_chats.id, { onDelete: "cascade" }),
+  role: varchar("role", { length: 16 }).$type<HptMessageRole>().notNull(),
+  content: text("content").notNull().default(""),
+  parts: jsonb("parts").$type<unknown[]>().notNull().default([]),
+  status: varchar("status", { length: 16 })
+    .$type<HptMessageStatus>()
+    .notNull()
+    .default("done"),
+  created_at: timestamp("created_at", { precision: 3 }).notNull().defaultNow(),
+  updated_at: timestamp("updated_at", { precision: 3 }).notNull().defaultNow(),
+});
+
+export type HptMessage = InferSelectModel<typeof hpt_messages>;
+
+export const hpt_files = pgTable(
+  "hpt_files",
+  {
+    chat_id: uuid("chat_id")
+      .notNull()
+      .references(() => hpt_chats.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+    content: text("content").notNull(),
+    updated_at: timestamp("updated_at", { precision: 3 })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.chat_id, table.path] })],
+);
+
+export type HptFile = InferSelectModel<typeof hpt_files>;

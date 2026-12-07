@@ -1,9 +1,6 @@
 import type { Chat } from "@v0-sdk/react";
 
-export type ChatSummary = Pick<
-  Chat,
-  "id" | "title" | "privacy" | "vercelProjectId"
-> & {
+export type ChatSummary = Pick<Chat, "id" | "title" | "privacy"> & {
   createdAt: string | Date;
   updatedAt?: string | Date | undefined;
 };

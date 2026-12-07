@@ -43,3 +43,6 @@ next-env.d.ts
 
 # kiro
 .kiro/
+
+# local model sandbox data
+.hpt-data/

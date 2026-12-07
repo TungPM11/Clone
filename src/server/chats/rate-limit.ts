@@ -1,7 +1,7 @@
 import "server-only";
 
 import { API_ERROR_CODES } from "@/lib/api-error-codes";
-import { countChatsCreatedSince } from "@/server/db/queries/chat-ownerships";
+import { countChatsCreatedSince } from "@/server/db/queries/hpt-store";
 import { HttpError } from "@/server/http/errors";
 
 const MAX_CHATS_PER_WINDOW = 50;

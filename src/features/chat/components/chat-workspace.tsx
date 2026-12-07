@@ -1,24 +1,13 @@
 "use client";
 
-import { Download01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import type { Chat, Message } from "@v0-sdk/react";
 import { useState } from "react";
 import { ResizableLayout } from "@/components/layout/resizable-layout";
-import { Button } from "@/components/ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useChatSession } from "../hooks/use-chat-session";
-import { useModelSettings } from "../hooks/use-model-settings";
 import { usePromptComposer } from "../hooks/use-prompt-composer";
-import { chatUrls } from "../lib/chat-api";
 import { ChatConversation } from "./chat-conversation";
 import { CodePanel } from "./code-panel";
-import { DeployButton } from "./deploy-button";
 import { PreviewPanel, type PreviewTarget } from "./preview-panel";
 import { PromptComposer } from "./prompt-composer";
 
@@ -92,10 +81,10 @@ export function ChatWorkspace({
   const [mobilePanel, setMobilePanel] = useState<MobilePanel>("chat");
   const [revision, setRevision] = useState(0);
   const composer = usePromptComposer(chat.id);
-  const { settings, update: updateSettings } = useModelSettings();
 
   const session = useChatSession({
     chatId: chat.id,
+    chatCreatedAt: chat.createdAt,
     initialMessages,
     initialCursor,
     onContentChange: () => setRevision((current) => current + 1),
@@ -130,23 +119,15 @@ export function ChatWorkspace({
         rightClassName={cn(mobilePanel === "chat" && "max-md:hidden")}
         leftPanel={
           <>
-            <ChatConversation
-              chatId={chat.id}
-              session={session}
-              vercelProjectId={chat.vercelProjectId}
-              onResolveTask={(task) => session.resolveTask(task, settings)}
-              onRejectPermission={() => session.rejectPermission(settings)}
-            />
+            <ChatConversation session={session} />
             <div className="shrink-0 px-3 pt-1 pb-3">
               <PromptComposer
                 composer={composer}
-                modelSettings={settings}
-                onModelSettingsChange={updateSettings}
-                onSubmit={(prompt) => session.send(prompt, settings)}
+                onSubmit={(prompt) => session.send(prompt)}
                 isBusy={session.isBusy}
                 onStop={() => session.stop()}
                 isStopping={session.isStopping}
-                placeholder="Ask v0 for changes…"
+                placeholder="Ask HPT for changes…"
                 className="mx-auto w-full max-w-3xl"
               />
             </div>
@@ -162,22 +143,6 @@ export function ChatWorkspace({
                 onChange={setView}
                 className="max-md:hidden"
               />
-              <div className="flex-1" />
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button asChild variant="ghost" size="icon">
-                    <a
-                      href={chatUrls.download(chat.id)}
-                      download
-                      aria-label="Download code as ZIP"
-                    >
-                      <HugeiconsIcon icon={Download01Icon} strokeWidth={2} />
-                    </a>
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>Download ZIP</TooltipContent>
-              </Tooltip>
-              <DeployButton chatId={chat.id} disabled={session.isBusy} />
             </div>
             <div
               className={cn(

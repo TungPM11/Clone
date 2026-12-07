@@ -29,19 +29,6 @@ export function getMessageText(message: V0UIMessage): string {
     .trim();
 }
 
-const RESUME_WINDOW_MS = 15 * 60 * 1000;
-
-export function mayBeGenerating(history: readonly Message[]): boolean {
-  const newest = history[0];
-  if (!newest) {
-    return false;
-  }
-  if (newest.role === "assistant") {
-    return newest.finishReason === null;
-  }
-  return Date.now() - new Date(newest.createdAt).getTime() < RESUME_WINDOW_MS;
-}
-
 export function upsertMessage(
   messages: readonly V0UIMessage[],
   message: V0UIMessage,
@@ -133,12 +120,4 @@ export async function consumeV0Response(
     throw new ApiRequestError(error ?? "Request failed", response.status, code);
   }
   await consumeV0MessageStream(response, options);
-}
-
-export function formatCredits(message: V0UIMessage): string | null {
-  const total = message.metadata?.usage?.creditsCost?.total;
-  if (!total) {
-    return null;
-  }
-  return total < 0.01 ? "<0.01" : total.toFixed(2);
 }

@@ -1,10 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getToken } from "next-auth/jwt";
-import {
-  hasConfiguredPreviewOrigin,
-  isPreviewHost,
-  PREVIEW_PATH_PREFIX,
-} from "@/server/preview/origins";
+import { isPreviewHost, PREVIEW_PATH_PREFIX } from "@/server/preview/origins";
 
 const AUTH_PAGES = new Set(["/login", "/register"]);
 const PREVIEW_PATH = /^\/preview\/([^/]+)(?:\/|$)/;
@@ -53,7 +49,9 @@ function handlePreviewHost(request: NextRequest): NextResponse {
     return redirect;
   }
 
-  return hasConfiguredPreviewOrigin() ? notFound() : NextResponse.next();
+  // The preview host serves generated code only, never the app (also in dev
+  // without PREVIEW_ORIGIN, where it is 127.0.0.1).
+  return notFound();
 }
 
 export async function proxy(request: NextRequest) {

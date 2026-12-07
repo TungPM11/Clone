@@ -412,7 +412,7 @@ function ViewActions({
         variant="ghost"
         onClick={onEdit}
         disabled={isBusy}
-        title={isBusy ? "Wait for v0 to finish before editing" : undefined}
+        title={isBusy ? "Wait for HPT to finish before editing" : undefined}
       >
         <HugeiconsIcon
           icon={Edit02Icon}
@@ -563,7 +563,7 @@ function CodePanelEmpty({ error }: { error: unknown }) {
         <EmptyDescription>
           {error
             ? describeChatError(error).message
-            : "Files appear here once v0 writes the first version."}
+            : "Files appear here once HPT writes the first version."}
         </EmptyDescription>
       </EmptyHeader>
     </Empty>

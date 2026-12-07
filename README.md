@@ -2,134 +2,147 @@
 
 # HPT
 
-### HPT: AI app builder, self-hosted
+### HPT: AI app builder that runs on your machine
 
-Describe an app in plain English. Watch HPT think, write files, run commands and ship a live preview. On your own domain, with your own key.
+Describe an app in plain words. A local model writes the React files, a network-less Docker sandbox builds them, and the preview shows the result. No cloud API, no API key.
 
-[![GitHub Stars](https://img.shields.io/github/stars/TungPM11/Clone?style=flat-square&logo=github&labelColor=0a0a0a&color=262626)](https://github.com/TungPM11/Clone/stargazers)
-[![GitHub Forks](https://img.shields.io/github/forks/TungPM11/Clone?style=flat-square&logo=github&labelColor=0a0a0a&color=262626)](https://github.com/TungPM11/Clone/network/members)
 [![CI](https://img.shields.io/github/actions/workflow/status/TungPM11/Clone/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0a0a0a)](https://github.com/TungPM11/Clone/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/github/license/TungPM11/Clone?style=flat-square&labelColor=0a0a0a&color=262626)](LICENSE)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-black?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![React 19](https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
 
-[![Next.js 16](https://img.shields.io/badge/Next.js-16.3-black?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![React 19](https://img.shields.io/badge/React-19.3-149eca?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
-[![TypeScript 7](https://img.shields.io/badge/TypeScript-7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tailwind CSS 4](https://img.shields.io/badge/Tailwind-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
-[![v0 Platform API v2](https://img.shields.io/badge/v0_Platform_API-v2-000?style=flat-square)](https://v0.app/docs/api/v2)
-
-[Quick start](#quick-start) · [Features](#features) · [Deploy](#deploy-to-vercel) · [How it works](#how-it-works) · [Contributing](#contributing)
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FTungPM11%2FClone&env=POSTGRES_URL,AUTH_SECRET,PREVIEW_ORIGIN&envDescription=Postgres%20connection%20string%2C%20a%20random%20auth%20secret%20and%20a%20separate%20domain%20for%20app%20previews&envLink=https%3A%2F%2Fgithub.com%2FTungPM11%2FClone%23environment-variables&project-name=hpt&repository-name=Clone)
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Limits](#limits) · [Local model setup](docs/local-model-setup.md) · [Contributing](#contributing)
 
 </div>
 
 ---
 
-## Why HPT?
+## What it does
 
-[v0.app](https://v0.app) is a great AI app builder, but it's a hosted product. **HPT** gives you the same agentic workflow, built on the official [v0 Platform API](https://v0.app/docs/api/v2), inside an app you own:
-
-- **Bring your own key.** Each user adds their own v0 API key. Keys are encrypted at rest with AES-256-GCM and never reach the browser.
-- **Self-hosted.** Run it on Vercel, your own server or your laptop. Your users, your database, your domain.
-- **Hackable.** A clean Next.js 16 codebase with a feature-first layout, strict TypeScript and CI-enforced lint checks. Fork it and make it yours.
-
-## Features
-
-### 🤖 Agentic generation, streamed live
-- Watch v0 **think**, **read and edit files**, **search** and **run commands** in real time
-- Answer v0's **questions**, approve its **plans**, grant **permissions** and connect **integrations** without leaving the chat
-- Generations survive reloads and serverless timeouts, and reconnect automatically
-- Pick a model (Mini, Pro, Max, Max Fast) or use your plan's default, and turn on **image generation** when you want it
-
-### 🖥️ Workspace
-- **Live preview** served from an isolated origin, with desktop, tablet and phone sizes and a fullscreen mode
-- **Code explorer** with a folder tree, file-type icons, syntax highlighting and line numbers
-- **Edit files in place** and save them back to v0
-- **Restore** any earlier version, **download a ZIP** or **deploy to Vercel** in one click
-
-### 📁 Projects and chats
-- Projects grid with **live preview thumbnails**
-- Search, rename, duplicate, delete and change chat visibility
-- **Import** existing code from a GitHub repo, a ZIP or a local folder
-- One-click **migration** for chats created on the old v1 API
-
-### ✨ Everything else
-- Account menu shows your **v0 plan and remaining credits**
-- Image attachments, voice input and drafts that survive a reload
-- Email and password auth, a per-user daily limit on new chats, and dark mode
+- **Chat to build.** Ask for a page or a small app; the reply streams in live, with every file the model writes shown as it arrives.
+- **Local model.** Code is generated by [Ollama](https://ollama.com) (`qwen2.5-coder:7b` by default) or any OpenAI-compatible server you point it at.
+- **Sandboxed preview.** Each version is built in a short-lived Docker container without network and served from a separate origin, so generated code never runs next to your session.
+- **Keep iterating.** Follow-up messages edit the existing files; the preview rebuilds and keeps the last good version when a build fails.
+- **Code panel.** Browse the files with syntax highlighting and edit them in place.
+- **Your data.** Users, chats, messages and files live in your own PostgreSQL database. Email and password sign-in, a per-user daily limit on new chats, dark mode.
 
 ## Quick start
 
-**Prerequisites:** Node.js 22+, pnpm 10+, a PostgreSQL database and a [v0 API key](https://v0.app/chat/settings/keys).
+**Prerequisites**
+
+- Node.js 22.12 or newer
+- pnpm 10. The lockfile is pnpm 10; if your global pnpm is newer (pnpm 12 rejects it), run every `pnpm` command below as `npx -y pnpm@10.34.9 <command>`.
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (PostgreSQL and the build sandbox)
+- [Ollama](https://ollama.com) (see [docs/local-model-setup.md](docs/local-model-setup.md))
+
+**Steps**
 
 ```bash
 git clone https://github.com/TungPM11/Clone.git
-cd HPT
+cd Clone
 pnpm install
-cp .env.example .env.local   # then fill in POSTGRES_URL and AUTH_SECRET
+
+# 1. PostgreSQL 17 in Docker (host port 5433)
+# (one line, so it works the same in bash and PowerShell)
+docker run -d --name hpt-postgres -e POSTGRES_USER=hpt -e POSTGRES_PASSWORD=hpt -e POSTGRES_DB=hpt -p 5433:5432 postgres:17
+
+# 2. Configuration
+cp .env.example .env.local
+#    POSTGRES_URL=postgres://hpt:hpt@localhost:5433/hpt
+#    AUTH_SECRET=<output of the command below>
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+
+# 3. Database tables
 pnpm db:migrate
+
+# 4. Build sandbox image (once; needs network)
+pnpm sandbox:image
+
+# 5. Model (about 4.7 GB)
+ollama pull qwen2.5-coder:7b
+
+# 6. Run
 pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000), create an account and add your v0 API key from the account menu.
+Open [http://localhost:3000](http://localhost:3000), create an account and describe what you want to build.
 
-> In development, previews are served from `127.0.0.1` while the app runs on `localhost`, so they get their own origin with no extra setup.
+> In development, previews are served from `127.0.0.1` while the app runs on `localhost`, so they get their own origin with no extra setup. Open the app on `localhost`, not `127.0.0.1`: the preview host serves only previews.
+>
+> To try a production build locally (`pnpm build` then `pnpm start` on `localhost:3000`), set `PREVIEW_ORIGIN=http://127.0.0.1:3000`: outside development there is no automatic preview origin.
 
 ### Environment variables
 
 | Variable | Required | Description |
 |---|---|---|
-| `POSTGRES_URL` | ✅ | PostgreSQL connection string (Neon, Supabase, Vercel Postgres or local) |
-| `AUTH_SECRET` | ✅ | Signs sessions and preview tokens, and encrypts stored API keys. Generate one with `openssl rand -base64 32` |
-| `PREVIEW_ORIGIN` | Production | A **different site** that points at the same deployment, e.g. `https://preview-myapp.com`. Generated apps run there so they can't touch your app's cookies |
+| `POSTGRES_URL` | ✅ | PostgreSQL connection string, e.g. `postgres://hpt:hpt@localhost:5433/hpt` |
+| `AUTH_SECRET` | ✅ | Signs sessions and preview tokens. Generate one with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+| `MODEL_BASE_URL` | Optional | OpenAI-compatible model server (default `http://localhost:11434/v1`, Ollama) |
+| `MODEL_NAME` | Optional | Model to use (default `qwen2.5-coder:7b`; `qwen2.5-coder:3b` is faster on small GPUs) |
+| `MODEL_API_KEY` | Optional | Bearer token, only for servers that require one |
+| `MODEL_IDLE_TIMEOUT_MS` | Optional | Cancel a reply when the model sends nothing for this long, including while it loads (default `180000`) |
+| `MODEL_CONTEXT_CHARS` | Optional | Characters of files, history and message sent with each prompt, besides the system prompt (default `6000`, sized for Ollama's default 4096-token context; see [Limits](#limits)) |
+| `HPT_DATA_DIR` | Optional | Where preview builds are written (default `.hpt-data`) |
+| `PREVIEW_ORIGIN` | Production | A **different site** that points at the same server, e.g. `https://preview-myapp.com`. Generated apps run there so they can't touch your app's cookies |
 | `APP_ORIGIN` | Optional | Public URL of the app when it runs behind a proxy |
-| `V0_API_URL` | Optional | Overrides the v0 API base URL |
-
-## Deploy to Vercel
-
-1. Click **Deploy with Vercel** above and fill in the environment variables.
-2. Add a second domain for previews to the same project, on a different site from the app's domain (not a subdomain of it), and set it as `PREVIEW_ORIGIN`.
-3. Redeploy. `pnpm build` runs the database migrations for you.
-
-Streaming routes use `maxDuration = 60`, so they run on every Vercel plan, including Hobby. Long generations reconnect transparently when a function times out. On Pro you can raise `maxDuration` in the `src/app/api/chats/**/route.ts` files to cut down on reconnects.
 
 ## How it works
 
 ```mermaid
 flowchart LR
   B[Browser] -- prompt --> A[Next.js route handlers]
-  A -- user's encrypted key --> V[v0 Platform API v2]
-  V -- SSE stream --> A -- SSE stream --> B
-  B -- iframe --> P[Preview origin]
-  P -- signed token --> A
+  A -- chat turns + files --> M[Local model, Ollama]
+  M -- token stream --> A -- event stream --> B
+  A -- files --> S[Docker sandbox, no network]
+  S -- dist/ --> A
+  B -- iframe --> P[Preview origin] -- signed token --> A
   A --- DB[(PostgreSQL)]
 ```
 
-- **Route handlers** check the session and chat ownership, decrypt the user's key and proxy v0's server-sent events to the browser.
-- **The chat UI** renders the stream with the AI SDK and `@v0-sdk/react`. Every agent step becomes a typed message part.
-- **Previews** load through a signed, short-lived token on a separate origin, so generated code never runs next to your session.
-- **PostgreSQL** (via Drizzle ORM) stores users, encrypted keys and which chats belong to whom. Chat content stays on v0.
+1. The route handler sends the system prompt, recent messages and the current files to the model and streams its reply to the browser.
+2. Fenced blocks starting with `// file: <path>` are parsed as they arrive; each complete file is validated (paths, size, count) and saved.
+3. When files change, a build is queued: one at a time, the files are copied into a fresh `hpt-sandbox:1` container (`--network none`, 512 MB, 1 CPU, 60 s) that runs `vite build` with React, Tailwind, `lucide-react` and `clsx` preinstalled.
+4. The output is copied out and served on the preview origin through a short-lived signed token; a failed build keeps the previous good version.
+5. Replies run detached from the request: you can reload or leave the page and the chat reconnects; Stop cancels the model request.
+
+## Limits
+
+- Generated apps are a single-page React + TypeScript app styled with Tailwind; imports are limited to `react`, `react-dom`, `lucide-react` and `clsx`, with no `npm install` and no network access at build or run time (no external images or APIs).
+- Up to 40 files per project, 200 KB per file.
+- **Prompt budget.** Ollama runs models with a 4096-token context window by default, and it must hold the system prompt, the project files, recent messages and the reply. HPT therefore sends at most `MODEL_CONTEXT_CHARS` characters besides the system prompt (default 6 000, about 2 000 tokens, leaving about 1 500 tokens for the reply). When a project is larger, the contents of its largest files are left out (all paths are still listed) and the model is asked to write every file it changes in full; edits to a file it cannot see are less reliable. To give it more, raise both: `OLLAMA_CONTEXT_LENGTH=8192` with `MODEL_CONTEXT_CHARS=16000`, or `16384` with `40000` (more memory, slower).
+- A small local model is slow (a few tokens per second on a 4 GB laptop GPU: several minutes per page) and makes mistakes. When its code does not compile, the preview shows the build log; if an earlier version built, that version stays on screen under a "Last build failed" banner with the log. Files the sandbox cannot build (outside `src/`/`public/`, template files, case clashes, more than 40 files) are not saved and the reply says so.
+- A message may be at most 3/4 of `MODEL_CONTEXT_CHARS` long (4 500 characters by default); longer ones are rejected with the limit.
+- The model reads text only: image attachments are ignored.
+- Builds and running replies live in the server process: a restart rebuilds previews on demand and marks interrupted replies as stopped. Run one HPT server process per database, and one HPT server per Docker host: at startup it removes every leftover sandbox container (label `hpt-sandbox=1`) on that host, including another server's running builds.
+
+### Not available yet
+
+Restore an earlier version, duplicate a chat, ZIP download, deploy, import from GitHub/ZIP/folder, projects, and model selection in the UI. These routes answer `501` and are hidden in the interface.
 
 ## Tech stack
 
 | | |
 |---|---|
-| **Framework** | Next.js 16 (App Router, Turbopack, Cache Components), React 19 with the React Compiler |
-| **AI** | v0 Platform API v2 via `v0` and `@v0-sdk/react`, Vercel AI SDK 7, Streamdown for markdown and code |
+| **Framework** | Next.js 16 (App Router, Turbopack), React 19 with the React Compiler |
+| **AI** | Any OpenAI-compatible streaming server (Ollama by default), Vercel AI SDK 7, Streamdown |
+| **Sandbox** | Docker, Vite, Tailwind CSS 4 |
 | **UI** | Tailwind CSS 4, shadcn/ui on Radix, Hugeicons, Geist |
 | **Data and auth** | PostgreSQL, Drizzle ORM, Auth.js 5 |
-| **Quality** | TypeScript 7 (strict), Biome, React Doctor, Husky with lint-staged, GitHub Actions CI |
+| **Quality** | TypeScript 7 (strict), Biome, Vitest, React Doctor, Husky with lint-staged, GitHub Actions CI |
 
 ## Project structure
 
 ```
+docker/sandbox/     # The build sandbox image (Vite + React + Tailwind template)
+docs/               # Setup guides and design notes
 src/
 ├── app/            # Routes, layouts and API route handlers (kept thin)
 ├── components/     # Shared UI: shadcn/ui primitives, AI elements, layout
-├── features/       # One folder per feature: auth, chat, chats, projects, credits, v0-api-key
+├── features/       # One folder per feature: auth, chat, chats
 ├── hooks/          # Generic React hooks
 ├── lib/            # Isomorphic helpers
-└── server/         # Server-only code: auth, db, http helpers, v0 client, previews
+├── server/         # Server-only code: auth, db, http helpers, hpt (model, parser, sandbox, builds), previews
+└── test/           # Test helpers and the end-to-end smoke test
 ```
 
 ## Scripts
@@ -139,8 +152,15 @@ src/
 | `pnpm dev` | Start the dev server with Turbopack |
 | `pnpm build` | Run migrations and build for production |
 | `pnpm db:generate` / `db:migrate` / `db:studio` | Create, apply and inspect Drizzle migrations |
+| `pnpm sandbox:image` | Build the `hpt-sandbox:1` Docker image |
+| `pnpm test` | Unit and integration tests (need the PostgreSQL container and a `hpt_test` database: `docker exec hpt-postgres createdb -U hpt hpt_test`) |
+| `pnpm test:e2e` | Real-Docker sandbox, preview and end-to-end smoke tests (needs `pnpm sandbox:image`) |
 | `pnpm check:fix` | Lint and format with Biome |
 | `pnpm validate` | Biome, TypeScript and React Doctor, the same checks as CI |
+
+## Credits
+
+Based on v0.diy; the chat and workspace UI come from it, rebuilt to run on a local model.
 
 ## Contributing
 

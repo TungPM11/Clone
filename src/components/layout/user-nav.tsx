@@ -1,6 +1,6 @@
 "use client";
 
-import { Key01Icon, Logout01Icon } from "@hugeicons/core-free-icons";
+import { Logout01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { Session } from "next-auth";
 import { signOut } from "next-auth/react";
@@ -17,8 +17,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { GitHubIcon } from "@/components/ui/icons";
-import { CreditsSummary } from "@/features/credits/components/credits-summary";
-import { useV0ApiKeyModal } from "@/features/v0-api-key/context";
 import { REPOSITORY_URL } from "@/lib/links";
 
 interface UserNavProps {
@@ -30,7 +28,6 @@ function getInitials(email: string | null | undefined): string {
 }
 
 export function UserNav({ session }: UserNavProps) {
-  const { openKeyModal } = useV0ApiKeyModal();
   const [isSignOutOpen, setIsSignOutOpen] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const email = session?.user?.email;
@@ -68,13 +65,6 @@ export function UserNav({ session }: UserNavProps) {
             </Avatar>
             <span className="truncate">{email ?? "Signed in"}</span>
           </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <CreditsSummary />
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => openKeyModal()}>
-            <HugeiconsIcon icon={Key01Icon} strokeWidth={2} />
-            v0 API key
-          </DropdownMenuItem>
           <DropdownMenuItem asChild className="sm:hidden">
             <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
               <GitHubIcon size={14} />
@@ -94,7 +84,7 @@ export function UserNav({ session }: UserNavProps) {
         onOpenChange={setIsSignOutOpen}
         icon={Logout01Icon}
         title="Sign out of HPT?"
-        description="You'll need to sign in again to see your projects and keep chatting."
+        description="You'll need to sign in again to see your chats and keep building."
         confirmLabel="Sign out"
         pendingLabel="Signing out..."
         isPending={isSigningOut}
