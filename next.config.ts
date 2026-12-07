@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
+const CATALOG_JSON = ["./src/data/plugins/*.json"];
+
 const nextConfig: NextConfig = {
+  // NEXT_DIST_DIR lets a production build run next to `next dev` without
+  // touching its `.next` folder (e.g. NEXT_DIST_DIR=.next-build).
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   compress: true,
   reactStrictMode: true,
   reactCompiler: true,
@@ -13,9 +18,11 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // The catalog JSON is read with fs through a computed path, which output
   // file tracing cannot see: list it so standalone/serverless builds ship it.
+  // Keys are route globs: every plugin API route (catalog, connections,
+  // connectors, skill catalog) and the /plugins page.
   outputFileTracingIncludes: {
-    "/api/plugins/catalog": ["./src/data/plugins/*.json"],
-    "/plugins": ["./src/data/plugins/*.json"],
+    "/api/plugins/**": CATALOG_JSON,
+    "/plugins": CATALOG_JSON,
   },
   async headers() {
     return [

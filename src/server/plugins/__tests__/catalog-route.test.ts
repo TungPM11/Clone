@@ -142,8 +142,43 @@ describe("next.config", () => {
   it("traces the catalog json files into the production build", () => {
     const include = ["./src/data/plugins/*.json"];
     expect(nextConfig.outputFileTracingIncludes).toEqual({
-      "/api/plugins/catalog": include,
+      "/api/plugins/**": include,
       "/plugins": include,
     });
+  });
+
+  it("the tracing keys cover every route that reads the catalog", async () => {
+    // Same matcher and options as next/dist/build/collect-build-traces.js.
+    const { default: picomatch } = await import(
+      // @ts-expect-error: Next's vendored copy ships without types
+      "next/dist/compiled/picomatch"
+    );
+    const keys = Object.keys(nextConfig.outputFileTracingIncludes ?? {});
+    for (const route of [
+      "/plugins",
+      "/api/plugins/catalog",
+      "/api/plugins/connections/[kind]/[catalogId]",
+      "/api/plugins/connectors/[provider]",
+      "/api/plugins/skills/catalog/[catalogId]",
+    ]) {
+      expect(
+        keys.some((key) =>
+          picomatch(key, { dot: true, contains: true })(route),
+        ),
+        route,
+      ).toBe(true);
+    }
+  });
+
+  it("builds into NEXT_DIST_DIR when set (isolated builds), .next otherwise", async () => {
+    expect(nextConfig.distDir).toBe(process.env.NEXT_DIST_DIR || ".next");
+    vi.stubEnv("NEXT_DIST_DIR", ".next-build");
+    vi.resetModules();
+    try {
+      const { default: isolated } = await import("../../../../next.config");
+      expect(isolated.distDir).toBe(".next-build");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
