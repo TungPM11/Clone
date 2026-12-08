@@ -6,8 +6,11 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 
-/** A content delta, or an `error` object sent as an SSE data line. */
-export type FakeModelStep = string | { error: unknown };
+/** A content delta, or a raw object (error, reasoning) sent as an SSE data line. */
+export type FakeModelStep =
+  | string
+  | { error: unknown }
+  | { choices: unknown[] };
 export type FakeModelScript =
   | FakeModelStep[]
   | { status: number; body: string; contentType?: string };

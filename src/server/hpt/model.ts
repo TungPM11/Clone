@@ -197,7 +197,9 @@ type ParsedLine = string | "done" | { error: string } | undefined;
 
 /**
  * Extract the content delta from one SSE line; "done" for [DONE] and
- * `{ error }` when the server reports an error mid-stream.
+ * `{ error }` when the server reports an error mid-stream. A thinking model's
+ * reasoning-only delta is "": output that keeps the stream alive but is never
+ * part of the reply. Ollama calls it `reasoning`, others `reasoning_content`.
  */
 function parseLine(line: string): ParsedLine {
   if (!line.startsWith("data:")) {
@@ -207,7 +209,16 @@ function parseLine(line: string): ParsedLine {
   if (data === "[DONE]") {
     return "done";
   }
-  let json: { error?: unknown; choices?: { delta?: { content?: unknown } }[] };
+  let json: {
+    error?: unknown;
+    choices?: {
+      delta?: {
+        content?: unknown;
+        reasoning?: unknown;
+        reasoning_content?: unknown;
+      };
+    }[];
+  };
   try {
     json = JSON.parse(data);
   } catch {
@@ -217,8 +228,11 @@ function parseLine(line: string): ParsedLine {
   if (error) {
     return { error };
   }
-  const content = json?.choices?.[0]?.delta?.content;
-  return typeof content === "string" && content !== "" ? content : undefined;
+  const delta = json?.choices?.[0]?.delta;
+  if (typeof delta?.content === "string" && delta.content !== "") {
+    return delta.content;
+  }
+  return delta?.reasoning || delta?.reasoning_content ? "" : undefined;
 }
 
 /** A 200 answer that is a JSON error instead of an event stream. */
@@ -423,7 +437,8 @@ export async function* streamModel(
       }
       if (parsed !== undefined) {
         idle.disarm();
-        yield parsed;
+        // "" (thinking) restarts the timer below without yielding anything.
+        yield* [parsed].filter(Boolean);
         idle.arm();
       }
     }

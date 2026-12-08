@@ -385,6 +385,21 @@ describe("streamModel idle timeout", () => {
     expect(out).toEqual(["a", "b", "c", "d"]);
   });
 
+  it.each(["reasoning", "reasoning_content"])(
+    "does not time out while the model is thinking (delta.%s)",
+    async (field) => {
+      const thought = { choices: [{ delta: { content: "", [field]: "hm" } }] };
+      const s = await start([thought, thought, thought, thought, "a"], {
+        chunkDelayMs: 80,
+      });
+      const out = await collect(
+        streamModel(turns, { config: cfg(s), idleTimeoutMs: 200 }),
+      );
+      // The thinking itself is never part of the reply.
+      expect(out).toEqual(["a"]);
+    },
+  );
+
   it("does not count time the consumer spends between deltas", async () => {
     const s = await start(["a", "b"]);
     const out: string[] = [];
