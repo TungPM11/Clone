@@ -45,7 +45,7 @@ export default function PluginsRoute() {
     <PageContainer header={<AppHeader />}>
       <PageHeader
         title="Plugins"
-        description="Connections and environment variables are saved for upcoming features (running connected services inside generated sites and agent tools). Only skills affect generation today."
+        description="Enabled skills are added to the prompt, and a custom MCP server's read-only tools can be used when the model supports tools. Other connections and environment variables are saved for upcoming features."
       />
       <Suspense fallback={<PluginsSkeleton />}>
         <PluginsContent />

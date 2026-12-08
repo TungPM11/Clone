@@ -18,8 +18,8 @@ import { assertWithinPluginWriteLimit } from "@/server/plugins/rate-limit";
 import { encryptSecret } from "@/server/plugins/secrets";
 
 /**
- * Adds a custom MCP server (https only, no private hosts). The URL is only
- * stored: nothing on the server connects to it in this release.
+ * Adds a custom MCP server (https only, no private hosts). Nothing connects
+ * here; reply generation does (src/server/plugins/tools.ts).
  */
 export const POST = handleRoute(
   "Create custom MCP connection error",

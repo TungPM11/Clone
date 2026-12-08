@@ -273,6 +273,10 @@ export function renderSkills(
  * of the system turn, and the characters it adds are taken out of `budget`
  * (not below MIN_CONTEXT_CHARS) so the total prompt stays in the model window.
  * Without skills the output is exactly what it was before skills existed.
+ *
+ * Tools: `toolsNote` is appended after the skills, and `reserved` characters
+ * (tool definitions and results, sent outside these turns) are taken out of
+ * `budget` the same way.
  */
 export function buildTurns(input: {
   history: Message[];
@@ -281,6 +285,8 @@ export function buildTurns(input: {
   budget?: number;
   skills?: SkillInput[];
   skillsBudget?: number;
+  toolsNote?: string;
+  reserved?: number;
 }): ChatTurn[] {
   const skillsText = renderSkills(
     input.skills ?? [],
@@ -288,12 +294,13 @@ export function buildTurns(input: {
   ).text;
   const system: ChatTurn = {
     role: "system",
-    content: skillsText
-      ? `${SYSTEM_PROMPT}${SKILLS_SEPARATOR}${skillsText}`
-      : SYSTEM_PROMPT,
+    content: [SYSTEM_PROMPT, skillsText, input.toolsNote]
+      .filter(Boolean)
+      .join(SKILLS_SEPARATOR),
   };
   const budget = input.budget ?? DEFAULT_CONTEXT_CHARS;
-  const added = system.content.length - SYSTEM_PROMPT.length;
+  const added =
+    system.content.length - SYSTEM_PROMPT.length + (input.reserved ?? 0);
   const contextBudget =
     added > 0
       ? Math.max(Math.min(budget, MIN_CONTEXT_CHARS), budget - added)

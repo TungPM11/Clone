@@ -175,6 +175,11 @@ function isPrivateIpv6(h: number[]): boolean {
       h4 === 0 &&
       h5 === 0) ||
     (h0 === 0x64 && h1 === 0xff9b && h2 === 1) ||
+    // ::ffff:0:0:0/96 (IPv4-translated), 2002::/16 (6to4) and 2001::/32
+    // (Teredo): each can carry a private IPv4 address inside.
+    (firstFiveZero && h4 === 0xffff && h5 === 0) ||
+    h0 === 0x2002 ||
+    (h0 === 0x2001 && h1 === 0) ||
     // fc00::/7 unique local
     (h0 & 0xfe00) === 0xfc00 ||
     // fe80::/10 link-local and fec0::/10 site-local (deprecated)
@@ -191,7 +196,8 @@ function isPrivateIpv6(h: number[]): boolean {
  * and `*.localhost`, `*.local`, `*.internal`, single-label names (no dot),
  * the IPv4 ranges listed above and IPv6 `::/96` (unspecified, loopback,
  * IPv4-compatible), IPv4-mapped `::ffff:0:0/96`, NAT64 `64:ff9b::/96` and
- * `64:ff9b:1::/48`, `fc00::/7`, `fe80::/10`, `fec0::/10` and `ff00::/8`.
+ * `64:ff9b:1::/48`, `::ffff:0:0:0/96`, 6to4 `2002::/16`, Teredo `2001::/32`,
+ * `fc00::/7`, `fe80::/10`, `fec0::/10` and `ff00::/8`.
  * Trailing dots are ignored (`localhost..` is `localhost`).
  */
 export function isPrivateHost(hostname: string): boolean {

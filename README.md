@@ -83,6 +83,7 @@ Open [http://localhost:3000](http://localhost:3000), create an account and descr
 | `MODEL_API_KEY` | Optional | Bearer token, only for servers that require one |
 | `MODEL_IDLE_TIMEOUT_MS` | Optional | Cancel a reply when the model sends nothing for this long, including while it loads (default `180000`) |
 | `MODEL_CONTEXT_CHARS` | Optional | Characters of files, history and message sent with each prompt, besides the system prompt (default `6000`, sized for Ollama's default 4096-token context; see [Limits](#limits)) |
+| `MODEL_TOOLS` | Optional | `1` if the model can call tools, so it can use your custom MCP servers' read-only tools (see [docs/plugins.md](docs/plugins.md#tools-from-custom-mcp-servers)) |
 | `SKILLS_CHARS` | Optional | Characters of the system prompt given to your enabled skills: names and descriptions first, short excerpts if room remains; the file context shrinks by the same amount (default `1200`, `0` disables skills, maximum `20000`) |
 | `HPT_DATA_DIR` | Optional | Where preview builds are written (default `.hpt-data`) |
 | `PREVIEW_ORIGIN` | Production | A **different site** that points at the same server, e.g. `https://preview-myapp.com`. Generated apps run there so they can't touch your app's cookies |
@@ -109,7 +110,7 @@ flowchart LR
 
 ## Plugins
 
-The `/plugins` page mirrors the v0 Plugins page on a backend of HPT's own: a catalog snapshot (Vercel Connect, Marketplace, MCP, Skills, Connectors), connections with credentials encrypted at rest, environment variables, and skills. **Only skills affect generation today** (a short excerpt within the `SKILLS_CHARS` budget); connections and variables are stored for upcoming features. Saved credentials are encrypted with a key derived from `AUTH_SECRET`: keep it, or re-enter them. Details, limits and security notes: [docs/plugins.md](docs/plugins.md). New Windows machine, in Vietnamese: [docs/SETUP.vi.md](docs/SETUP.vi.md).
+The `/plugins` page mirrors the v0 Plugins page on a backend of HPT's own: a catalog snapshot (Vercel Connect, Marketplace, MCP, Skills, Connectors), connections with credentials encrypted at rest, environment variables, and skills. **Skills affect generation** (a short excerpt within the `SKILLS_CHARS` budget), and so do custom MCP servers' read-only tools with `MODEL_TOOLS=1`; other connections and variables are stored for upcoming features. Saved credentials are encrypted with a key derived from `AUTH_SECRET`: keep it, or re-enter them. Details, limits and security notes: [docs/plugins.md](docs/plugins.md). New Windows machine, in Vietnamese: [docs/SETUP.vi.md](docs/SETUP.vi.md).
 
 **Upgrading an existing install:** after pulling, run `npx -y pnpm@10.34.9 db:migrate` (the Plugins page needs the new tables).
 

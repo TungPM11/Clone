@@ -14,14 +14,21 @@ import {
 import { listEnabledSkillsForPrompt } from "@/server/db/queries/plugins-store";
 import type { HptMessageStatus } from "@/server/db/schema";
 import { HttpError } from "@/server/http/errors";
+import { loadPluginGate, type PluginGate } from "@/server/plugins/tools";
 import { createFileBlockParser, type ParserEvent } from "./file-block-parser";
 import { acquireGeneration } from "./generation-registry";
 import {
   type ChatTurn,
   getContextChars,
   getSkillsChars,
+  modelCanCallTools,
   streamModel,
 } from "./model";
+import {
+  streamWithTools,
+  TOOL_RESULTS_CHARS,
+  TOOL_RESULTS_WARNING,
+} from "./model-gate";
 import { admitFileError } from "./project-files";
 import { buildTurns, MAX_HISTORY_MESSAGES } from "./prompt";
 import { type HptStreamEvent, partsDelta } from "./stream-encoder";
@@ -45,6 +52,7 @@ export interface GenerateReplyInput {
 
 export interface GenerateReplyDeps {
   streamModel?: typeof streamModel;
+  loadPluginGate?: typeof loadPluginGate;
   /** Called once after the model stream ends if at least one file was saved. */
   onFilesChanged?: (chatId: string) => void;
 }
@@ -356,9 +364,45 @@ async function loadSkills(
   }
 }
 
+const NO_PLUGINS: PluginGate = {
+  tools: [],
+  servers: [],
+  notes: [],
+  run: () => Promise.resolve({ ok: false, text: "", label: "" }),
+};
+
+/** The chat owner's tools. Like skills, a failure never fails the reply. */
+async function loadPlugins(
+  chatId: string,
+  load: typeof loadPluginGate,
+  signal: AbortSignal,
+): Promise<PluginGate> {
+  try {
+    const chat = await getChat(chatId);
+    return chat
+      ? await load(chat.user_id, { callTools: modelCanCallTools(), signal })
+      : NO_PLUGINS;
+  } catch {
+    console.error("Could not load the plugin tools; continuing without them");
+    return NO_PLUGINS;
+  }
+}
+
+/** What the system turn says about tools, if anything. */
+function toolsNote(gate: PluginGate): string | undefined {
+  if (gate.tools.length > 0) {
+    return TOOL_RESULTS_WARNING;
+  }
+  if (gate.servers.length === 0 || modelCanCallTools()) {
+    return undefined;
+  }
+  return `The user has connected these tool servers: ${gate.servers.join(", ")}. You cannot call them; never claim that you did.`;
+}
+
 async function prepareTurns(
   chatId: string,
   message: string,
+  gate: PluginGate,
 ): Promise<{ turns: ChatTurn[]; known: Set<string> }> {
   const skillsChars = getSkillsChars();
   const [{ messages }, { files }, skills] = await Promise.all([
@@ -381,6 +425,11 @@ async function prepareTurns(
     budget: getContextChars(),
     skills,
     skillsBudget: skillsChars,
+    toolsNote: toolsNote(gate),
+    reserved:
+      gate.tools.length > 0
+        ? JSON.stringify(gate.tools).length + TOOL_RESULTS_CHARS
+        : 0,
   });
   return { turns, known: new Set(files.map((f) => f.path)) };
 }
@@ -488,7 +537,12 @@ export async function* generateReply(
 
   try {
     const opening = await openChat(input);
-    const { turns, known } = await prepareTurns(chatId, input.message);
+    const gate = await loadPlugins(
+      chatId,
+      deps.loadPluginGate ?? loadPluginGate,
+      handle.signal,
+    );
+    const { turns, known } = await prepareTurns(chatId, input.message, gate);
     const assistant = await insertMessages(chatId, input.message);
     handle.setMessageId(assistant.id);
     reply = new ReplyState(chatId, assistant.id, known);
@@ -496,10 +550,13 @@ export async function* generateReply(
     yield* emitDelta(reply);
 
     const parser = createFileBlockParser();
+    for (const note of gate.notes) {
+      yield* applyChunk(reply, parser, `${note}\n\n`);
+    }
     const failure = yield* streamInto(
       reply,
       parser,
-      model(turns, { signal: handle.signal }),
+      streamWithTools(turns, gate, { signal: handle.signal, stream: model }),
       handle,
     );
     await reply.apply(parser.end());

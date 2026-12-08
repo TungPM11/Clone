@@ -29,6 +29,11 @@ Tệp tiến độ của trang Plugins được viết trước khi merge; trạ
 - Chưa có xóa project. Khung "Production Deployment" chỉ là bản xem trước của chat mới nhất (chưa có Publish).
 - Kéo nhánh về phải chạy `db:migrate` (`0008_smooth_chat.sql`).
 
+**Lớp nối model và Plugins** nằm ở nhánh `feat/model-plugins` (chưa push, chưa review độc lập). Thiết kế: [2026-12-08-model-plugins-design.md](superpowers/specs/2026-12-08-model-plugins-design.md), cách dùng: [plugins.md](plugins.md).
+
+- Chạy được với server và model giả trong test: `MODEL_TOOLS=1` thì model gọi được công cụ **chỉ đọc** của MCP server tự thêm (`Connect custom`). Đây là một phần của dự án 3.
+- Chưa thử với MCP server thật. Chưa có: 16 MCP trong danh mục, OAuth, công cụ ghi và nút duyệt.
+
 ## 3. Việc còn lại
 
 Quyết định đã chốt của chủ dự án nằm đầy đủ trong [2026-12-07-projects-2-3-4-decisions.md](superpowers/specs/2026-12-07-projects-2-3-4-decisions.md) (tiếng Anh), ý định ban đầu trong [2026-12-06-plugins-roadmap.md](superpowers/specs/2026-12-06-plugins-roadmap.md). **Dự án 2 và 3 chưa có thiết kế được duyệt, chưa viết mã.** Dự án 4: phần Edit đã làm ở nhánh `feat/visual-edit` (chưa tạo PR, chưa merge; CI chỉ chạy khi có PR).

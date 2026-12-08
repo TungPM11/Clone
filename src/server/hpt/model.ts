@@ -35,7 +35,32 @@ export type ChatTurn = {
   content: string;
 };
 
+export interface ToolSpec {
+  type: "function";
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+export interface ToolCall {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+}
+
+/** A turn of a tool-calling exchange, besides the plain chat turns. */
+export type ModelTurn =
+  | ChatTurn
+  | { role: "assistant"; content: string; tool_calls: ToolCall[] }
+  | { role: "tool"; tool_call_id: string; content: string };
+
 export interface StreamModelOptions {
+  /** Functions the model may call (only sent when not empty). */
+  tools?: ToolSpec[];
+  /** Called once, after the stream ends, with the calls the model asked for. */
+  onToolCalls?: (calls: ToolCall[]) => void;
   signal?: AbortSignal;
   config?: ModelConfig;
   /** Milliseconds to wait for response headers. Default: the idle timeout. */
@@ -64,6 +89,13 @@ export function getModelConfig(
     model: clean(env.MODEL_NAME) ?? DEFAULT_MODEL_NAME,
     apiKey: clean(env.MODEL_API_KEY),
   };
+}
+
+/** `MODEL_TOOLS=1`: the configured model can call tools. Default: it cannot. */
+export function modelCanCallTools(
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  return clean(env.MODEL_TOOLS) === "1";
 }
 
 export function getModelIdleTimeoutMs(
@@ -195,13 +227,35 @@ function headers(config: ModelConfig, json: boolean): Record<string, string> {
 
 type ParsedLine = string | "done" | { error: string } | undefined;
 
+type ToolCallDelta = {
+  index?: number;
+  id?: string;
+  function?: { name?: string; arguments?: string };
+};
+
+/** Joins the pieces of streamed tool calls (the arguments come in parts). */
+function collectToolCalls(calls: ToolCall[], deltas: ToolCallDelta[]): void {
+  for (const delta of deltas) {
+    const index = delta.index ?? calls.length;
+    const call: ToolCall = calls[index] ?? {
+      id: delta.id ?? `call_${index}`,
+      type: "function",
+      function: { name: "", arguments: "" },
+    };
+    calls[index] = call;
+    call.function.name ||= delta.function?.name ?? "";
+    call.function.arguments += delta.function?.arguments ?? "";
+  }
+}
+
 /**
  * Extract the content delta from one SSE line; "done" for [DONE] and
  * `{ error }` when the server reports an error mid-stream. A thinking model's
  * reasoning-only delta is "": output that keeps the stream alive but is never
  * part of the reply. Ollama calls it `reasoning`, others `reasoning_content`.
+ * Tool call pieces are added to `calls` and count the same as thinking.
  */
-function parseLine(line: string): ParsedLine {
+function parseLine(line: string, calls: ToolCall[]): ParsedLine {
   if (!line.startsWith("data:")) {
     return undefined;
   }
@@ -216,6 +270,7 @@ function parseLine(line: string): ParsedLine {
         content?: unknown;
         reasoning?: unknown;
         reasoning_content?: unknown;
+        tool_calls?: ToolCallDelta[];
       };
     }[];
   };
@@ -229,10 +284,14 @@ function parseLine(line: string): ParsedLine {
     return { error };
   }
   const delta = json?.choices?.[0]?.delta;
+  const toolCalls = Array.isArray(delta?.tool_calls) ? delta.tool_calls : [];
+  collectToolCalls(calls, toolCalls);
   if (typeof delta?.content === "string" && delta.content !== "") {
     return delta.content;
   }
-  return delta?.reasoning || delta?.reasoning_content ? "" : undefined;
+  return delta?.reasoning || delta?.reasoning_content || toolCalls.length > 0
+    ? ""
+    : undefined;
 }
 
 /** A 200 answer that is a JSON error instead of an event stream. */
@@ -252,11 +311,12 @@ async function rejectJsonError(res: Response, config: ModelConfig) {
 
 /** POST the chat request; resolves to the response, null when the caller aborted. */
 async function openStream(
-  turns: ChatTurn[],
+  turns: ModelTurn[],
   config: ModelConfig,
   controller: AbortController,
   signal: AbortSignal | undefined,
   connectTimeoutMs: number,
+  tools: ToolSpec[] | undefined,
 ): Promise<Response | null> {
   let timedOut = false;
   const timer = setTimeout(() => {
@@ -272,6 +332,7 @@ async function openStream(
         model: config.model,
         messages: turns,
         stream: true,
+        ...(tools?.length && { tools }),
       }),
       signal: controller.signal,
     });
@@ -395,7 +456,7 @@ async function* readLines(
 }
 
 export async function* streamModel(
-  turns: ChatTurn[],
+  turns: ModelTurn[],
   opts: StreamModelOptions = {},
 ): AsyncGenerator<string, void, undefined> {
   const config = opts.config ?? getModelConfig();
@@ -419,6 +480,7 @@ export async function* streamModel(
       controller,
       signal,
       opts.connectTimeoutMs ?? idle.ms,
+      opts.tools,
     );
     if (!res?.body) {
       return;
@@ -427,10 +489,11 @@ export async function* streamModel(
     // Starts after the headers (the connect timeout covers the time before)
     // and only runs while waiting on the model, not while the caller works.
     idle.arm();
+    const calls: ToolCall[] = [];
     for await (const line of readLines(reader, config, signal, idle)) {
-      const parsed = parseLine(line);
+      const parsed = parseLine(line, calls);
       if (parsed === "done") {
-        return;
+        break;
       }
       if (typeof parsed === "object") {
         throw serverError(config, parsed.error);
@@ -442,6 +505,8 @@ export async function* streamModel(
         idle.arm();
       }
     }
+    // `filter`: a server may number the calls with gaps.
+    opts.onToolCalls?.(calls.filter(Boolean));
   } finally {
     idle.disarm();
     signal?.removeEventListener("abort", onAbort);

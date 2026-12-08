@@ -77,6 +77,9 @@ describe("isPrivateHost", () => {
     "https://[febf::1]",
     "https://[fec0::1]",
     "https://[ff02::1]",
+    "https://[::ffff:0:127.0.0.1]",
+    "https://[2002:7f00:1::]",
+    "https://[2001:0:4136:e378::1]",
   ])("%s is private", (url) => {
     expect(isPrivateHost(hostOf(url))).toBe(true);
   });

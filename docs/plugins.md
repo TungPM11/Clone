@@ -13,13 +13,12 @@ it runs entirely on HPT's own backend: nothing is read from or sent to v0.
 | Area | What you can do | Affects generation today? |
 |---|---|---|
 | **Vercel Connect** (1 348 entries) | Browse, `Connect` with a credential (one secret field plus optional non-secret fields such as a base URL), `Manage` (replace the credential, `Disconnect`) | No, stored only |
-| **Marketplace** (21), **MCP** (16) | Same as above; MCP also has `Connect custom` (name, `https://` URL, optional header name plus secret) | No, stored only |
+| **Marketplace** (21), **MCP** (16) | Same as above; MCP also has `Connect custom` (name, `https://` URL, optional header name plus secret) | Only `Connect custom` servers (see [Tools from custom MCP servers](#tools-from-custom-mcp-servers)); catalog entries are stored only |
 | **Connectors** (GitHub, Figma) | Paste a personal access token; the server checks it against the service's own API and shows the linked account name | No, stored only |
 | **Environment Variables** | `npm` row (`NPM_TOKEN` / `NPM_RC`) and a general variables dialog; values are encrypted | No, stored only (the build sandbox has no network) |
 | **Skills** | `Create a skill`, `Import from ZIP`, connect one of 5 catalog skills (its `SKILL.md` is fetched from GitHub), enable, disable, delete | **Yes**: enabled skills are added to the model prompt (see [Skills in the prompt](#skills-in-the-prompt)) |
 
-The page carries one note that says the same: connections are stored for
-upcoming features and only skills affect generation today. Each list shows a
+The page carries one note that says the same. Each list shows a
 first set of rows with `Show N more` buttons (Vercel Connect: 53 rows, then 24
 per click; Marketplace and MCP: 6 rows, then the rest) and a `Show less` that
 collapses it again. The tabs at the top (All, Vercel Connect, Skills,
@@ -96,18 +95,19 @@ before saving real credentials, and keep it.
 - **Outbound requests** are limited to: `https://api.github.com/user` and
   `https://api.figma.com/v1/me` (connector token checks), and
   `https://raw.githubusercontent.com/...` (fetching a catalog skill's
-  `SKILL.md`). All have a 10 second timeout and a size cap. No URL typed by a user
-  is ever fetched.
+  `SKILL.md`). All have a 10 second timeout and a size cap. The only URL typed by
+  a user that is ever fetched is a custom MCP server's, during reply generation
+  and only with `MODEL_TOOLS=1`.
 - **Custom MCP URLs and integration base URLs** must be public https addresses:
   `https://`, no credentials or fragment, and not a private or local host
   (`localhost`, `*.localhost`, `*.local`, `*.internal`, single-label names,
   private, loopback, link-local, CGNAT, benchmarking, multicast and reserved IPv4
-  ranges, and the matching IPv6 ranges including IPv4-mapped, IPv4-compatible and
-  NAT64 forms; trailing dots are ignored). The rule lives in
+  ranges, and the matching IPv6 ranges including IPv4-mapped, IPv4-compatible,
+  IPv4-translated, NAT64, 6to4 and Teredo forms; trailing dots are ignored). The rule lives in
   `src/lib/plugins/rules.ts` and is shared by the server and the browser
-  pre-check. It is a syntactic check: today the URL is only stored; a future
-  client must resolve DNS, re-check the resolved address and refuse redirects to
-  private hosts before connecting.
+  pre-check. Before connecting to an MCP server the connection itself resolves
+  the name, refuses it if any answer is private, and never follows redirects
+  (`src/server/plugins/safe-fetch.ts`).
 - **ZIP import** reads `SKILL.md` only, in memory (nothing is extracted to disk),
   at most one skill per ZIP; entries with absolute paths, drive letters,
   backslashes or `..` segments are ignored. Symlinks are not detected (the ZIP
@@ -152,13 +152,38 @@ budget. If you use many skills, raise `OLLAMA_CONTEXT_LENGTH` and
 A 7B model with a 4 096-token window cannot follow long instructions, so the
 effect of skills is modest today.
 
+## Tools from custom MCP servers
+
+Set `MODEL_TOOLS=1` in `.env.local` when the model can call tools (check with
+`ollama show <model>`). Then, before each reply, the server connects to your
+custom MCP servers (Streamable HTTP) and offers the model their tools. Each call
+shows one line in the chat. Without `MODEL_TOOLS=1` nothing is contacted; the
+model is only told the server names and that it cannot call them.
+
+- Only tools the server marks `readOnlyHint: true` are offered. That mark is the
+  server's own claim: connect servers you trust.
+- The secret is sent as `Authorization: Bearer <secret>`, or as the value of your
+  header name. It is removed from tool results.
+- Limits: 8 tools and 2 000 characters of definitions, 3 rounds and 6 calls per
+  reply, 10 s to connect and list, 20 s per call, 2 000 characters per result and
+  3 000 per reply. Definitions and 3 000 characters are taken from
+  `MODEL_CONTEXT_CHARS`, so raise it (with Ollama's window) when using tools.
+- Tool results are untrusted text. The model is told not to follow instructions
+  in them, but a small model may still do so.
+- A server that fails or whose secret cannot be read is skipped with a note.
+- Not supported: OAuth, the old SSE transport, tools that write, approval buttons.
+
+The model sits behind `src/server/hpt/model-gate.ts` and plugins behind
+`src/server/plugins/tools.ts`, so changing `MODEL_NAME` or `MODEL_BASE_URL` to
+another OpenAI-compatible model needs no code change.
+
 ## Known limits
 
 - **No OAuth.** Connections use a pasted credential in one generic form; there
   are no per-service flows and no "Sign in with ..." buttons.
-- **Connections are not used by the model yet.** Connected services, variables
-  and MCP servers are stored for the next two projects (browser-direct services in
-  generated sites, then model tool use through MCP). See
+- **Most connections are not used yet.** Only custom MCP servers reach the
+  model; connected services, catalog entries, connectors and variables are stored
+  for later projects. See
   [`superpowers/specs/2026-12-06-plugins-roadmap.md`](superpowers/specs/2026-12-06-plugins-roadmap.md).
 - **Prices and plans are not modeled.** Figma shows `Connect` (v0 showed
   `Upgrade to Connect` for an account without the plan).

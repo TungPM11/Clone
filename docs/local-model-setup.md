@@ -46,6 +46,7 @@ The defaults need no configuration. To change them, set these in `.env.local`:
 | `MODEL_API_KEY` | unset | Bearer token, only for servers that require one |
 | `MODEL_IDLE_TIMEOUT_MS` | `180000` | Cancel a reply when the model sends nothing for this long (covers loading the model and every gap between tokens; a thinking model's reasoning counts as output) |
 | `MODEL_CONTEXT_CHARS` | `6000` | Characters of files, history and message per prompt besides the system prompt; sized for Ollama's default 4096-token window (see Troubleshooting) |
+| `MODEL_TOOLS` | unset | `1` if the model can call tools: custom MCP servers' read-only tools are offered to it (see [plugins.md](plugins.md#tools-from-custom-mcp-servers)) |
 | `SKILLS_CHARS` | `1200` | Characters of the system prompt for your enabled [skills](plugins.md); the file context shrinks by the same amount (`0` disables skills, maximum `20000`) |
 
 Restart `pnpm dev` after changing `.env.local`.

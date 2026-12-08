@@ -1,6 +1,6 @@
 # Thiết kế: lớp nối giữa model và Plugins (bản tối thiểu)
 
-Ngày 2026-12-08. Trạng thái: **chờ chủ dự án duyệt**, chưa viết mã.
+Ngày 2026-12-08. Trạng thái: **đã duyệt và đã viết mã** ở nhánh `feat/model-plugins` (chưa push, chưa thử với MCP server thật).
 
 ## Ý định
 
